@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -11,96 +11,130 @@
     <link rel="stylesheet" href="./web/style.css" />
   </head>
   <body>
-    <div class="workspace">
-      <header>
-        <strong>Arc PQ Safe</strong>
-        <span>Arc Testnet · Experimental</span>
-        <button id="theme" type="button">Switch theme</button>
-      </header>
-      <nav aria-label="Workspace">
-        <a href="#/accounts">Account</a>
-        <a href="#/keys">Keys</a>
-        <a href="#/create">Create</a>
-        <a href="#/payments">Payments</a>
-        <a href="#/playground">Playground</a>
-      </nav>
-      <main>
-        <section id="accounts">
+    <header class="site-header">
+      <div class="site-header-row">
+        <a class="brand" href="#/accounts">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z" />
+            <path d="M9 12l2 2 4-4" />
+          </svg>
+          <span>Arc PQ Safe</span>
+        </a>
+        <nav aria-label="Workspace">
+          <a href="#/accounts">Account</a>
+          <a href="#/keys">Keys</a>
+          <a href="#/create">Create</a>
+          <a href="#/payments">Payments</a>
+          <a href="#/playground">Playground</a>
+        </nav>
+        <span class="network"><i></i>Arc Testnet</span>
+        <button id="theme" class="icon" type="button" aria-label="Toggle theme">
+          <svg class="moon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+          </svg>
+          <svg class="sun" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path
+              d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+            />
+          </svg>
+        </button>
+      </div>
+    </header>
+    <main>
+      <section id="accounts">
+        <div class="intro">
+          <p class="eyebrow">01 / Account</p>
           <h1>Account overview</h1>
-          <dl class="summary">
-            <div class="balance">
-              <dt>Native balance</dt>
-              <dd id="balance">—</dd>
-            </div>
-            <div>
-              <dt>Policy</dt>
-              <dd id="policy">—</dd>
-            </div>
-            <div>
-              <dt>Authorization</dt>
-              <dd id="authorization">—</dd>
-            </div>
-          </dl>
-          <div class="columns">
-            <div class="panel">
-              <label>Saved accounts<select id="saved"></select></label>
-              <label
-                >Vault or Wallet address<input id="address" placeholder="0x…"
-              /></label>
-              <button class="primary" id="inspect">Read account</button>
-              <output id="overview"
-                >Select an account to view its native USDC balance.</output
-              >
-            </div>
-            <div class="panel">
-              <h2>Gas wallet</h2>
-              <button id="connect">Connect gas wallet</button>
-              <p class="data" id="payer"></p>
-            </div>
+          <p>
+            Native USDC held by a hybrid ECDSA and SLH-DSA account.
+            Experimental, testnet only.
+          </p>
+        </div>
+        <dl class="summary">
+          <div class="balance">
+            <dt>Native balance</dt>
+            <dd id="balance">—</dd>
           </div>
-          <div class="panel">
-            <h2>Account activity</h2>
-            <div class="actions">
-              <button id="activity">Recent activity</button>
-              <button id="older">Previous 1,000 blocks</button>
-            </div>
-            <output id="history"></output>
+          <div>
+            <dt>Policy</dt>
+            <dd id="policy">—</dd>
           </div>
-        </section>
-        <section id="keys" hidden>
+          <div>
+            <dt>Authorization</dt>
+            <dd id="authorization">—</dd>
+          </div>
+        </dl>
+        <div class="columns">
+          <div class="card">
+            <h2>Account</h2>
+            <label>Saved accounts<select id="saved"></select></label>
+            <label
+              >Vault or Wallet address<input id="address" placeholder="0x…"
+            /></label>
+            <button class="primary" id="inspect">Read account</button>
+            <output id="overview"
+              >Select an account to view its native USDC balance.</output
+            >
+          </div>
+          <div class="card">
+            <h2>Gas wallet</h2>
+            <p>An EIP-1193 wallet pays gas for deployments and deposits.</p>
+            <button id="connect">Connect gas wallet</button>
+            <p class="data" id="payer"></p>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Account activity</h2>
+          <div class="actions">
+            <button id="activity">Recent activity</button>
+            <button id="older">Previous 1,000 blocks</button>
+          </div>
+          <output id="history"></output>
+        </div>
+      </section>
+      <section id="keys" hidden>
+        <div class="intro">
+          <p class="eyebrow">02 / Keys</p>
           <h1>Signing keys</h1>
           <p>
             Keep your encrypted backup and external ECDSA wallet. Losing either
             key prevents withdrawals.
           </p>
-          <div class="panel">
-            <label
-              >Backup password<input
-                type="password"
-                id="password"
-                autocomplete="off"
-            /></label>
-            <button class="primary" id="generate">
-              Generate encrypted backup
-            </button>
-            <label
-              >Restore backup to unlock<input type="file" id="backup"
-            /></label>
-            <div class="actions">
-              <button id="restore">Unlock</button>
-              <button id="unlockSaved">Unlock selected saved account</button>
-              <button id="lock">Lock</button>
-            </div>
-            <output id="fingerprint"></output>
+        </div>
+        <div class="card">
+          <label
+            >Backup password<input
+              type="password"
+              id="password"
+              autocomplete="off"
+          /></label>
+          <button class="primary" id="generate">
+            Generate encrypted backup
+          </button>
+          <hr />
+          <label
+            >Restore backup to unlock<input type="file" id="backup"
+          /></label>
+          <div class="actions">
+            <button id="restore">Unlock</button>
+            <button id="unlockSaved">Unlock selected saved account</button>
+            <button class="ghost" id="lock">Lock</button>
           </div>
-        </section>
-        <section id="create" hidden>
+          <output id="fingerprint"></output>
+        </div>
+      </section>
+      <section id="create" hidden>
+        <div class="intro">
+          <p class="eyebrow">03 / Create</p>
           <h1>Create account</h1>
           <p>
             Restore your backup first. A connected EOA pays deployment gas and
             becomes the ECDSA signer.
           </p>
-          <div class="panel">
+        </div>
+        <div class="card">
+          <div class="grid">
             <label
               >Account policy<select id="kind">
                 <option>Vault</option>
@@ -114,57 +148,76 @@
                 <option value="0">Immediate</option>
               </select></label
             >
-            <button class="primary" id="deploy">Deploy account</button>
           </div>
-        </section>
-        <section id="payments" hidden>
+          <button class="primary" id="deploy">Deploy account</button>
+        </div>
+      </section>
+      <section id="payments" hidden>
+        <div class="intro">
+          <p class="eyebrow">04 / Payments</p>
           <h1>Native USDC</h1>
-          <output id="active"></output>
-          <div class="columns">
-            <div class="panel">
-              <label
-                >Amount in USDC<input id="amount" inputmode="decimal"
-              /></label>
-              <button id="deposit">Deposit from gas wallet</button>
-              <label>Recipient<input id="recipient" placeholder="0x…" /></label>
-              <button id="sign">Sign payment and export bundle</button>
-            </div>
-            <div class="panel">
-              <label>Signed bundle<input type="file" id="bundle" /></label>
-              <button class="primary" id="submit">
-                Simulate and submit bundle
-              </button>
-            </div>
+          <p>
+            Payments are signed offline into a bundle, then simulated and
+            submitted by any gas wallet.
+          </p>
+        </div>
+        <output id="active"></output>
+        <div class="columns">
+          <div class="card">
+            <h2>Sign</h2>
+            <label
+              >Amount in USDC<input id="amount" inputmode="decimal"
+            /></label>
+            <button id="deposit">Deposit from gas wallet</button>
+            <label>Recipient<input id="recipient" placeholder="0x…" /></label>
+            <button id="sign">Sign payment and export bundle</button>
           </div>
-          <div class="panel">
-            <h2>Vault requests</h2>
-            <p>
-              Queued amounts are unreserved. Execution expires seven days after
-              the delay.
-            </p>
-            <label>Request ID<input id="request" placeholder="0x…" /></label>
-            <div class="actions">
-              <button id="status">Read request</button>
-              <button id="execute">Execute withdrawal</button>
-              <button id="cancel">Sign cancellation and export</button>
-            </div>
-            <output id="requestInfo"></output>
+          <div class="card">
+            <h2>Submit</h2>
+            <label>Signed bundle<input type="file" id="bundle" /></label>
+            <button class="primary" id="submit">
+              Simulate and submit bundle
+            </button>
           </div>
-        </section>
-        <section id="playground" hidden>
+        </div>
+        <div class="card">
+          <h2>Vault requests</h2>
+          <p>
+            Queued amounts are unreserved. Execution expires seven days after
+            the delay.
+          </p>
+          <label>Request ID<input id="request" placeholder="0x…" /></label>
+          <div class="actions">
+            <button id="status">Read request</button>
+            <button id="execute">Execute withdrawal</button>
+            <button id="cancel">Sign cancellation and export</button>
+          </div>
+          <output id="requestInfo"></output>
+        </div>
+      </section>
+      <section id="playground" hidden>
+        <div class="intro">
+          <p class="eyebrow">05 / Playground</p>
           <h1>Verify a PQ signature</h1>
-          <div class="panel">
-            <p>
-              Sign a fresh challenge with the unlocked key and verify it against
-              the Arc precompile.
-            </p>
-            <button class="primary" id="probe">Run verification</button>
-            <output id="proof"></output>
-          </div>
-        </section>
-        <output role="status" id="feedback"></output>
-      </main>
-    </div>
+          <p>
+            Sign a fresh challenge with the unlocked key and verify it against
+            the Arc precompile.
+          </p>
+        </div>
+        <div class="card">
+          <button class="primary" id="probe">Run verification</button>
+          <output id="proof"></output>
+        </div>
+      </section>
+      <output role="status" id="feedback"></output>
+    </main>
+    <footer>
+      <div>
+        <span>Arc PQ Safe</span>
+        <span>Arc Testnet · Experimental</span>
+        <span>ECDSA + SLH-DSA</span>
+      </div>
+    </footer>
     <script type="module" src="./web/app.ts"></script>
   </body>
 </html>
