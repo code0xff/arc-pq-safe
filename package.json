@@ -10,7 +10,7 @@
     "live": "node scripts/compile.ts && node --env-file-if-exists=.env scripts/live.ts",
     "typecheck": "node scripts/compile.ts && tsc --noEmit"
   },
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "dependencies": {
     "@noble/post-quantum": "0.5.4",
