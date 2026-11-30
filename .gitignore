@@ -1,0 +1,8 @@
+node_modules/
+generated/
+dist/
+.env*
+!.env.example
+*encrypted-key*.json
+*.bundle.json
+arc-signed-intent.json
