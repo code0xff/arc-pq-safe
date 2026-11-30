@@ -11,107 +11,160 @@
     <link rel="stylesheet" href="./web/style.css" />
   </head>
   <body>
-    <header>
-      <strong>Arc PQ Safe</strong><span>Arc Testnet · Experimental</span
-      ><button id="theme">Switch theme</button>
-    </header>
-    <main>
-      <nav>
-        <a href="#/accounts">Account</a><a href="#/keys">Keys</a
-        ><a href="#/create">Create</a><a href="#/payments">Payments</a
-        ><a href="#/playground">Playground</a>
+    <div class="workspace">
+      <header>
+        <strong>Arc PQ Safe</strong>
+        <span>Arc Testnet · Experimental</span>
+        <button id="theme" type="button">Switch theme</button>
+      </header>
+      <nav aria-label="Workspace">
+        <a href="#/accounts">Account</a>
+        <a href="#/keys">Keys</a>
+        <a href="#/create">Create</a>
+        <a href="#/payments">Payments</a>
+        <a href="#/playground">Playground</a>
       </nav>
-      <section id="accounts">
-        <h1>Account overview</h1>
-        <div class="summary">
-          <div>
-            <small>Native balance</small><strong id="balance">—</strong>
+      <main>
+        <section id="accounts">
+          <h1>Account overview</h1>
+          <dl class="summary">
+            <div class="balance">
+              <dt>Native balance</dt>
+              <dd id="balance">—</dd>
+            </div>
+            <div>
+              <dt>Policy</dt>
+              <dd id="policy">—</dd>
+            </div>
+            <div>
+              <dt>Authorization</dt>
+              <dd id="authorization">—</dd>
+            </div>
+          </dl>
+          <div class="columns">
+            <div class="panel">
+              <label>Saved accounts<select id="saved"></select></label>
+              <label
+                >Vault or Wallet address<input id="address" placeholder="0x…"
+              /></label>
+              <button class="primary" id="inspect">Read account</button>
+              <output id="overview"
+                >Select an account to view its native USDC balance.</output
+              >
+            </div>
+            <div class="panel">
+              <h2>Gas wallet</h2>
+              <button id="connect">Connect gas wallet</button>
+              <p class="data" id="payer"></p>
+            </div>
           </div>
-          <div><small>Policy</small><strong id="policy">—</strong></div>
-          <div>
-            <small>Authorization</small><strong id="authorization">—</strong>
+          <div class="panel">
+            <h2>Account activity</h2>
+            <div class="actions">
+              <button id="activity">Recent activity</button>
+              <button id="older">Previous 1,000 blocks</button>
+            </div>
+            <output id="history"></output>
           </div>
-        </div>
-        <label>Saved accounts<select id="saved"></select></label
-        ><label
-          >Vault or Wallet address<input
-            id="address"
-            placeholder="0x…" /></label
-        ><button id="inspect">Read account</button
-        ><output id="overview"
-          >Select an account to view its native USDC balance.</output
-        ><button id="activity">Recent activity</button
-        ><button id="older">Previous 1,000 blocks</button
-        ><output id="history"></output
-        ><button id="connect">Connect gas wallet</button>
-        <p id="payer"></p>
-      </section>
-      <section id="keys">
-        <h1>Signing keys</h1>
-        <p>
-          Keep your encrypted backup and external ECDSA wallet. Losing either
-          key prevents withdrawals.
-        </p>
-        <label
-          >Backup password<input
-            type="password"
-            id="password"
-            autocomplete="off" /></label
-        ><button id="generate">Generate encrypted backup</button
-        ><label>Restore backup to unlock<input type="file" id="backup" /></label
-        ><button id="restore">Unlock</button
-        ><button id="unlockSaved">Unlock selected saved account</button
-        ><button id="lock">Lock</button><output id="fingerprint"></output>
-      </section>
-      <section id="create">
-        <h1>Create account</h1>
-        <p>
-          Restore your backup first. A connected EOA pays deployment gas and
-          becomes the ECDSA signer.
-        </p>
-        <label
-          >Account policy<select id="kind">
-            <option>Vault</option>
-            <option>Wallet</option>
-          </select></label
-        ><label
-          >Vault delay<select id="delay">
-            <option value="86400">24 hours</option>
-            <option value="3600">1 hour</option>
-            <option value="0">Immediate</option>
-          </select></label
-        ><button id="deploy">Deploy account</button>
-      </section>
-      <section id="payments">
-        <h1>Native USDC</h1>
-        <output id="active"></output
-        ><label>Amount in USDC<input id="amount" inputmode="decimal" /></label
-        ><button id="deposit">Deposit from gas wallet</button
-        ><label>Recipient<input id="recipient" placeholder="0x…" /></label
-        ><button id="sign">Sign payment and export bundle</button
-        ><label>Signed bundle<input type="file" id="bundle" /></label
-        ><button id="submit">Simulate and submit bundle</button>
-        <h2>Vault requests</h2>
-        <p>
-          Queued amounts are unreserved. Execution expires seven days after the
-          delay.
-        </p>
-        <label>Request ID<input id="request" placeholder="0x…" /></label
-        ><button id="status">Read request</button
-        ><button id="execute">Execute withdrawal</button
-        ><button id="cancel">Sign cancellation and export</button
-        ><output id="requestInfo"></output>
-      </section>
-      <section id="playground">
-        <h1>Verify a PQ signature</h1>
-        <p>
-          Sign a fresh challenge with the unlocked key and verify it against the
-          Arc precompile.
-        </p>
-        <button id="probe">Run verification</button><output id="proof"></output>
-      </section>
-      <output role="status" id="feedback"></output>
-    </main>
+        </section>
+        <section id="keys" hidden>
+          <h1>Signing keys</h1>
+          <p>
+            Keep your encrypted backup and external ECDSA wallet. Losing either
+            key prevents withdrawals.
+          </p>
+          <div class="panel">
+            <label
+              >Backup password<input
+                type="password"
+                id="password"
+                autocomplete="off"
+            /></label>
+            <button class="primary" id="generate">
+              Generate encrypted backup
+            </button>
+            <label
+              >Restore backup to unlock<input type="file" id="backup"
+            /></label>
+            <div class="actions">
+              <button id="restore">Unlock</button>
+              <button id="unlockSaved">Unlock selected saved account</button>
+              <button id="lock">Lock</button>
+            </div>
+            <output id="fingerprint"></output>
+          </div>
+        </section>
+        <section id="create" hidden>
+          <h1>Create account</h1>
+          <p>
+            Restore your backup first. A connected EOA pays deployment gas and
+            becomes the ECDSA signer.
+          </p>
+          <div class="panel">
+            <label
+              >Account policy<select id="kind">
+                <option>Vault</option>
+                <option>Wallet</option>
+              </select></label
+            >
+            <label
+              >Vault delay<select id="delay">
+                <option value="86400">24 hours</option>
+                <option value="3600">1 hour</option>
+                <option value="0">Immediate</option>
+              </select></label
+            >
+            <button class="primary" id="deploy">Deploy account</button>
+          </div>
+        </section>
+        <section id="payments" hidden>
+          <h1>Native USDC</h1>
+          <output id="active"></output>
+          <div class="columns">
+            <div class="panel">
+              <label
+                >Amount in USDC<input id="amount" inputmode="decimal"
+              /></label>
+              <button id="deposit">Deposit from gas wallet</button>
+              <label>Recipient<input id="recipient" placeholder="0x…" /></label>
+              <button id="sign">Sign payment and export bundle</button>
+            </div>
+            <div class="panel">
+              <label>Signed bundle<input type="file" id="bundle" /></label>
+              <button class="primary" id="submit">
+                Simulate and submit bundle
+              </button>
+            </div>
+          </div>
+          <div class="panel">
+            <h2>Vault requests</h2>
+            <p>
+              Queued amounts are unreserved. Execution expires seven days after
+              the delay.
+            </p>
+            <label>Request ID<input id="request" placeholder="0x…" /></label>
+            <div class="actions">
+              <button id="status">Read request</button>
+              <button id="execute">Execute withdrawal</button>
+              <button id="cancel">Sign cancellation and export</button>
+            </div>
+            <output id="requestInfo"></output>
+          </div>
+        </section>
+        <section id="playground" hidden>
+          <h1>Verify a PQ signature</h1>
+          <div class="panel">
+            <p>
+              Sign a fresh challenge with the unlocked key and verify it against
+              the Arc precompile.
+            </p>
+            <button class="primary" id="probe">Run verification</button>
+            <output id="proof"></output>
+          </div>
+        </section>
+        <output role="status" id="feedback"></output>
+      </main>
+    </div>
     <script type="module" src="./web/app.ts"></script>
   </body>
 </html>
