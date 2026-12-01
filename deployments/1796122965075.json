@@ -1,0 +1,75 @@
+{
+  "chainId": 5042002,
+  "gasPayer": "0xe3015b3C59AD1A603860954b12Dc133de75D083e",
+  "transactions": [
+    {
+      "action": "Deploy PQAccountFactory",
+      "hash": "0x023d5056f703b021b3111da94c7a7203ec8bace66cfc9070f9fd74381a489f04",
+      "block": 75045973,
+      "gasUsed": "2699618",
+      "fee": "67490450000000000"
+    },
+    {
+      "action": "Deploy ArcSLHDSA7913Verifier",
+      "hash": "0x7460a861f079ac73c073a1e47f3734813bbe3831424497daf47936560ea88d66",
+      "block": 75045978,
+      "gasUsed": "263582",
+      "fee": "6589550000000000"
+    },
+    {
+      "action": "Create PQWallet",
+      "hash": "0xa30f9ce7b7ef4381523574a7bce79ac72b0c292bc134abae5ae54117feec8c81",
+      "block": 75045984,
+      "gasUsed": "868091",
+      "fee": "21702275000000000"
+    },
+    {
+      "action": "Deposit PQWallet",
+      "hash": "0xf69426dfd0acea5357132a40776754e36fae5ad2c05cbbed0309280e21291f35",
+      "block": 75045992,
+      "gasUsed": "21055",
+      "fee": "526375000000000"
+    },
+    {
+      "action": "Transfer",
+      "hash": "0x9ef46eeb19f8c2cd2bc473678d7188ced5c2637303ab502d65f9f15351b10b05",
+      "block": 75045995,
+      "gasUsed": "443719",
+      "fee": "11092975000000000"
+    },
+    {
+      "action": "Create PQVault",
+      "hash": "0xd7de21d3a16f463184152c6f6afa6d466ec4e585b52dfd261aa8c3c78c6e86d7",
+      "block": 75046001,
+      "gasUsed": "1133091",
+      "fee": "28327275000000000"
+    },
+    {
+      "action": "Deposit PQVault",
+      "hash": "0xed7533320a6ae63721ec2585b7fe5c633f1aa872063bf6cc140ef05c72962c13",
+      "block": 75046007,
+      "gasUsed": "21055",
+      "fee": "526375000000000"
+    },
+    {
+      "action": "QueueWithdrawal",
+      "hash": "0xcabd9d170c29b6b1dbe4e6a6fa8a6683eafdffd6402739190bcfb6b674944f4a",
+      "block": 75046013,
+      "gasUsed": "525856",
+      "fee": "13146400000000000"
+    },
+    {
+      "action": "ExecuteWithdrawal",
+      "hash": "0x393eb44d10fa129a7e460edea3110b48e9d73643a2c8e924e8f682ff504916c9",
+      "block": 75046018,
+      "gasUsed": "45171",
+      "fee": "1129275000000000"
+    }
+  ],
+  "accounts": {
+    "PQAccountFactory": "0xf8d98E42A10ce9436F3fa5b05d67BE522910Df27",
+    "ArcSLHDSA7913Verifier": "0x94E7b2e93F62D1912D06Cf0cE2d163b1CA8468DD",
+    "PQWallet": "0x891deB4a37646Fde9B397Ca696B1496599F1D22A",
+    "PQVault": "0xB1615F71561E93423e00B91249F4626974BdaAC5"
+  }
+}
