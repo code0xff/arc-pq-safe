@@ -416,7 +416,7 @@ const actions = {
     let r;
     const factoryAddress = getAddress(
       import.meta.env.VITE_FACTORY_ADDRESS ||
-        "0xb8223015D4Bf2FeA6F3F5Cdb2033315cf0A7D35f",
+        "0xf8d98E42A10ce9436F3fa5b05d67BE522910Df27",
     );
     const factoryCode = await rpc.getCode(factoryAddress);
     if (factoryCode !== "0x" || import.meta.env.VITE_FACTORY_ADDRESS) {
