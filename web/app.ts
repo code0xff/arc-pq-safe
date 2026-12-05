@@ -434,7 +434,7 @@ const actions = {
     pub = undefined;
     $("password").value = "";
     download("arc-encrypted-key.json", backup);
-    return "Backup exported. Reimport it before deployment.";
+    return "Backup downloaded. It is not stored in this browser, so keep the file and password safe. Select it under Restore backup to unlock.";
   },
   restore: async () => unlock(await file("backup", 4096)),
   lock: async () => {
@@ -541,7 +541,7 @@ const actions = {
       !confirm(
         [
           b.action,
-          "Account " + a.addr,
+          t("Account ") + a.addr,
           ...Object.entries(b.value).map(([k, v]) =>
             k === "amount" ? formatEther(String(v)) + " USDC" : k + " " + v,
           ),

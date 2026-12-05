@@ -48,8 +48,8 @@ const KO: Record<string, string> = {
   Currency: "통화",
   "USDC, 18 decimals": "USDC, 소수점 18자리",
   "Generate your post-quantum key": "양자내성 키 만들기",
-  'Open <a href="#/keys">Keys</a>, enter a backup password and click <b>Generate encrypted backup</b>. Save the downloaded file. Select it under <b>Restore backup to unlock</b> and click <b>Unlock</b>.':
-    '<a href="#/keys">키</a> 탭에서 백업 비밀번호를 입력하고 <b>암호화 백업 생성</b>을 누르세요. 내려받은 파일을 보관한 뒤, <b>백업 파일로 잠금 해제</b>에서 그 파일을 선택하고 <b>잠금 해제</b>를 누릅니다.',
+  'Open <a href="#/keys">Keys</a>, enter a backup password and click <b>Generate encrypted backup</b>. Save the downloaded file: it is the only copy of the key until you create an account. Select it under <b>Restore backup to unlock</b> and click <b>Unlock</b>.':
+    '<a href="#/keys">키</a> 탭에서 백업 비밀번호를 입력하고 <b>암호화 백업 생성</b>을 누르세요. 내려받은 파일은 계정을 만들기 전까지 키의 유일한 사본이니 잘 보관하세요. 그다음 <b>백업 파일로 잠금 해제</b>에서 그 파일을 선택하고 <b>잠금 해제</b>를 누릅니다.',
   "Create the account": "계정 만들기",
   'Open <a href="#/create">Create</a>. Pick <b>Wallet</b> for immediate transfers or <b>Vault</b> with a 24 hour, 1 hour or zero delay, then click <b>Deploy account</b> and confirm in your wallet. Download the account-bound backup the app offers.':
     '<a href="#/create">생성</a> 탭에서 바로 송금하는 <b>Wallet</b>이나, 24시간·1시간·즉시 중 대기 시간을 고른 <b>Vault</b>를 선택하세요. <b>계정 배포</b>를 누르고 지갑에서 승인합니다. 앱이 제공하는 계정 전용 백업도 내려받으세요.',
@@ -139,6 +139,12 @@ const KO: Record<string, string> = {
 
 // Dynamic messages: whole strings or prefixes followed by a value.
 const MSG: Record<string, string> = {
+  "Backup downloaded. It is not stored in this browser, so keep the file and password safe. Select it under Restore backup to unlock.":
+    "백업 파일을 내려받았습니다. 이 브라우저에는 저장되지 않으니 파일과 비밀번호를 잘 보관하세요. 백업 파일로 잠금 해제에서 그 파일을 선택하세요.",
+  "Incorrect password or damaged backup.":
+    "비밀번호가 틀렸거나 백업 파일이 손상되었습니다.",
+  "Expected digest": "32바이트 다이제스트가 필요합니다",
+  "Account ": "계정 ",
   "Choose a valid file.": "올바른 파일을 선택하세요.",
   "Select an address under Account.": "계정 탭에서 주소를 선택하세요.",
   "Account: ": "계정: ",
