@@ -143,10 +143,11 @@
           <li>
             <h3>Generate your post-quantum key</h3>
             <p>
-              Open <a href="#/keys">Keys</a>, enter a backup password and click
-              <b>Generate encrypted backup</b>. Save the downloaded file: it is
-              the only copy of the key until you create an account. Select it
-              under <b>Restore backup to unlock</b> and click <b>Unlock</b>.
+              Open <a href="#/keys">Keys</a>, enter a password and click
+              <b>Generate new key</b>. The key is saved encrypted in this
+              browser and listed under <b>Saved keys</b>. Click
+              <b>Download backup</b> and keep the file with the password, then
+              click <b>Unlock</b>.
             </p>
           </li>
           <li>
@@ -155,7 +156,8 @@
               Open <a href="#/create">Create</a>. Pick <b>Wallet</b> for
               immediate transfers or <b>Vault</b> with a 24 hour, 1 hour or zero
               delay, then click <b>Deploy account</b> and confirm in your
-              wallet. Download the account-bound backup the app offers.
+              wallet. The account backup is saved in this browser; download it
+              from <a href="#/keys">Keys</a>.
             </p>
           </li>
           <li>
@@ -268,28 +270,42 @@
           <p class="eyebrow">02 / Keys</p>
           <h1>Signing keys</h1>
           <p>
-            Keep your encrypted backup and external ECDSA wallet. Losing either
-            key prevents withdrawals.
+            Your post-quantum key is saved encrypted in this browser. Download a
+            backup and keep your ECDSA wallet: losing either key prevents
+            withdrawals.
           </p>
         </div>
         <div class="card">
           <label
-            ><span>Backup password</span
+            ><span>Password</span
             ><input type="password" id="password" autocomplete="off"
           /></label>
-          <button class="primary" id="generate">
-            Generate encrypted backup
-          </button>
+          <p class="hint">
+            Encrypts new keys and unlocks saved ones. At least 12 characters.
+          </p>
+          <button class="primary" id="generate">Generate new key</button>
           <hr />
+          <h2>Saved in this browser</h2>
           <label
-            ><span>Restore backup to unlock</span
-            ><input type="file" id="backup"
-          /></label>
+            ><span>Saved keys</span
+            ><select id="savedKey"></select
+          ></label>
           <div class="actions">
-            <button id="restore">Unlock</button>
-            <button id="unlockSaved">Unlock selected saved account</button>
+            <button id="unlockSaved">Unlock</button>
+            <button id="downloadKey">Download backup</button>
             <button class="ghost" id="lock">Lock</button>
           </div>
+          <p class="hint">
+            Keys stay encrypted in this browser. Clearing site data or switching
+            browsers removes them, so download a backup and keep it with the
+            password.
+          </p>
+          <hr />
+          <h2>Restore from a backup file</h2>
+          <label
+            ><span>Backup file</span><input type="file" id="backup"
+          /></label>
+          <button id="restore">Unlock file</button>
           <output id="fingerprint"></output>
         </div>
       </section>
@@ -298,7 +314,7 @@
           <p class="eyebrow">03 / Create</p>
           <h1>Create account</h1>
           <p>
-            Restore your backup first. A connected EOA pays deployment gas and
+            Unlock your key first. A connected EOA pays deployment gas and
             becomes the ECDSA signer.
           </p>
         </div>

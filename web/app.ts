@@ -14,7 +14,13 @@ import {
   verifyTypedData,
   getAddress,
 } from "ethers";
-import { storeAccount, savedAccounts } from "./store.ts";
+import {
+  storeAccount,
+  savedAccounts,
+  storeKey,
+  savedKeys,
+  markDownloaded,
+} from "./store.ts";
 import factoryArtifact from "../generated/PQAccountFactory.json";
 import wallet from "../generated/PQWallet.json";
 import vault from "../generated/PQVault.json";
@@ -318,21 +324,54 @@ async function prepare(
   await fn.staticCall(...args);
   return { method: methods[b.action], args };
 }
-async function listAccounts() {
-  const items = await savedAccounts();
-  const box = $("saved");
+const short = (h: string) => h.slice(0, 10) + "…" + h.slice(-6);
+// Fills the Account tab list (accounts) and the Keys tab list (keys and accounts).
+async function listAccounts(select?: string) {
+  const [items, keys] = await Promise.all([savedAccounts(), savedKeys()]);
+  const box = $("saved") as HTMLSelectElement;
   box.replaceChildren(new Option(t("Select a saved account"), ""));
   for (const item of items)
     box.add(
       new Option(item.backup.binding.kind + " · " + item.account, item.account),
     );
+  const keyBox = $("savedKey") as HTMLSelectElement;
+  const previous = select ?? keyBox.value;
+  keyBox.replaceChildren();
+  const mark = (downloaded?: boolean) =>
+    downloaded === false ? " · " + t("not backed up") : "";
+  for (const k of keys)
+    keyBox.add(
+      new Option(
+        t("Key ") + short(k.publicKey) + mark(k.downloaded),
+        "key:" + k.publicKey,
+      ),
+    );
+  for (const a of items)
+    keyBox.add(
+      new Option(
+        a.backup.binding.kind + " · " + short(a.account) + mark(a.downloaded),
+        "account:" + a.account,
+      ),
+    );
+  if (!keyBox.options.length) keyBox.add(new Option(t("No saved keys"), ""));
+  if ([...keyBox.options].some((o) => o.value === previous))
+    keyBox.value = previous;
   return items;
 }
 listAccounts().catch(() => {});
+async function selectedBackup() {
+  const [kind, id] = ($("savedKey") as HTMLSelectElement).value.split(":");
+  const backup =
+    kind === "key"
+      ? (await savedKeys()).find((k) => k.publicKey === id)?.backup
+      : (await savedAccounts()).find((a) => a.account === id)?.backup;
+  if (!backup) throw Error("Select a saved key first");
+  return { kind: kind as "key" | "account", id, backup };
+}
 $("saved").onchange = () => {
   $("address").value = $("saved").value;
 };
-async function unlock(backup: Backup) {
+async function unlock(backup: Backup, fromFile = false) {
   try {
     pub = await work("restore", { password: $("password").value, backup });
     if (backup.binding) {
@@ -346,9 +385,9 @@ async function unlock(backup: Backup) {
         (a.isVault ? "Vault" : "Wallet") !== b.kind
       )
         throw Error("Account binding mismatch");
-      await storeAccount(backup);
-      await listAccounts();
-    }
+      if (fromFile) await storeAccount(backup, true);
+    } else if (fromFile) await storeKey(backup, true);
+    if (fromFile) await listAccounts();
     $("fingerprint").textContent = t("PQ key: ") + pub;
     return "Unlocked for five minutes.";
   } catch (e) {
@@ -414,12 +453,18 @@ async function historyPage(older) {
   return rangeText;
 }
 const actions = {
-  unlockSaved: async () => {
-    const item = (await savedAccounts()).find(
-      (x) => x.account === $("address").value,
+  unlockSaved: async () => unlock((await selectedBackup()).backup),
+  downloadKey: async () => {
+    const { kind, id, backup } = await selectedBackup();
+    download(
+      kind === "key"
+        ? "arc-encrypted-key.json"
+        : "arc-account-encrypted-key.json",
+      backup,
     );
-    if (!item) throw Error("Select a saved account first");
-    return unlock(item.backup);
+    await markDownloaded(kind, id);
+    await listAccounts();
+    return "Backup downloaded. Keep the file and password safe.";
   },
 
   activity: () => historyPage(false),
@@ -433,10 +478,11 @@ const actions = {
     const backup = await work("create", { password: $("password").value });
     pub = undefined;
     $("password").value = "";
-    download("arc-encrypted-key.json", backup);
-    return "Backup downloaded. It is not stored in this browser, so keep the file and password safe. Select it under Restore backup to unlock.";
+    await storeKey(backup);
+    await listAccounts("key:" + backup.publicKey);
+    return "Key saved in this browser. Download a backup now: clearing site data or switching browsers loses it.";
   },
-  restore: async () => unlock(await file("backup", 4096)),
+  restore: async () => unlock(await file("backup", 4096), true),
   lock: async () => {
     await work("lock");
     pub = undefined;
@@ -509,12 +555,18 @@ const actions = {
         kind: a.isVault ? "Vault" : "Wallet",
       },
     });
-    download("arc-account-encrypted-key.json", backup);
     await storeAccount(backup);
-    await listAccounts();
+    await listAccounts("account:" + a.addr);
     location.hash = "/accounts";
     await actions.inspect();
-    return "Deployed " + a.addr + " · " + r.hash;
+    return (
+      "Deployed " +
+      a.addr +
+      " · " +
+      r.hash +
+      "\n" +
+      t("Account backup saved in this browser. Download it from Keys.")
+    );
   },
   deposit: async () => {
     const a = await account(),
@@ -598,7 +650,7 @@ for (const [id, fn] of Object.entries(actions))
     $("feedback").textContent = t("Working…");
     try {
       if (
-        !["lock", "generate", "restore"].includes(id) &&
+        !["lock", "generate", "restore", "downloadKey"].includes(id) &&
         (await rpc.getNetwork()).chainId !== BigInt(CHAIN)
       )
         throw Error("Unexpected RPC network");
