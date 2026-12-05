@@ -12,6 +12,7 @@ const SELECTOR = [
 ].join(",");
 
 const KO: Record<string, string> = {
+  "5042002": "5042002",
   Home: "홈",
   Account: "계정",
   Keys: "키",
@@ -42,17 +43,12 @@ const KO: Record<string, string> = {
   'Add Arc Testnet to an EIP-1193 wallet such as MetaMask, then get test USDC from the <a href="https://faucet.circle.com/" rel="noreferrer">Circle faucet</a>. This wallet pays gas and becomes the ECDSA signer of your account.':
     'MetaMask 같은 EIP-1193 지갑에 Arc 테스트넷을 추가하고, <a href="https://faucet.circle.com/" rel="noreferrer">Circle faucet</a>에서 테스트 USDC를 받으세요. 이 지갑이 가스비를 내고 계정의 ECDSA 서명자가 됩니다.',
   "Chain ID": "체인 ID",
-  "5042002": "5042002",
   RPC: "RPC",
   "https://rpc.testnet.arc.io": "https://rpc.testnet.arc.io",
   Currency: "통화",
   "USDC, 18 decimals": "USDC, 소수점 18자리",
   "Generate your post-quantum key": "양자내성 키 만들기",
-  'Open <a href="#/keys">Keys</a>, enter a backup password and click <b>Generate encrypted backup</b>. Save the downloaded file: it is the only copy of the key until you create an account. Select it under <b>Restore backup to unlock</b> and click <b>Unlock</b>.':
-    '<a href="#/keys">키</a> 탭에서 백업 비밀번호를 입력하고 <b>암호화 백업 생성</b>을 누르세요. 내려받은 파일은 계정을 만들기 전까지 키의 유일한 사본이니 잘 보관하세요. 그다음 <b>백업 파일로 잠금 해제</b>에서 그 파일을 선택하고 <b>잠금 해제</b>를 누릅니다.',
   "Create the account": "계정 만들기",
-  'Open <a href="#/create">Create</a>. Pick <b>Wallet</b> for immediate transfers or <b>Vault</b> with a 24 hour, 1 hour or zero delay, then click <b>Deploy account</b> and confirm in your wallet. Download the account-bound backup the app offers.':
-    '<a href="#/create">생성</a> 탭에서 바로 송금하는 <b>Wallet</b>이나, 24시간·1시간·즉시 중 대기 시간을 고른 <b>Vault</b>를 선택하세요. <b>계정 배포</b>를 누르고 지갑에서 승인합니다. 앱이 제공하는 계정 전용 백업도 내려받으세요.',
   "Fund it": "입금하기",
   'Open <a href="#/accounts">Account</a> to see the address and balance. On <a href="#/payments">Payments</a>, enter an amount and click <b>Deposit from gas wallet</b>, or send test USDC to the account address from anywhere.':
     '<a href="#/accounts">계정</a> 탭에서 주소와 잔고를 확인합니다. <a href="#/payments">결제</a> 탭에서 금액을 입력하고 <b>가스 지갑에서 입금</b>을 누르거나, 다른 곳에서 계정 주소로 테스트 USDC를 보내도 됩니다.',
@@ -89,18 +85,10 @@ const KO: Record<string, string> = {
   "Previous 1,000 blocks": "이전 1,000블록",
   "02 / Keys": "02 / 키",
   "Signing keys": "서명 키",
-  "Keep your encrypted backup and external ECDSA wallet. Losing either key prevents withdrawals.":
-    "암호화 백업과 외부 ECDSA 지갑을 잘 보관하세요. 둘 중 하나라도 잃으면 출금할 수 없습니다.",
-  "Backup password": "백업 비밀번호",
-  "Generate encrypted backup": "암호화 백업 생성",
-  "Restore backup to unlock": "백업 파일로 잠금 해제",
   Unlock: "잠금 해제",
-  "Unlock selected saved account": "선택한 저장 계정 잠금 해제",
   Lock: "잠그기",
   "03 / Create": "03 / 생성",
   "Create account": "계정 생성",
-  "Restore your backup first. A connected EOA pays deployment gas and becomes the ECDSA signer.":
-    "먼저 백업으로 잠금 해제하세요. 연결된 EOA가 배포 가스비를 내고 ECDSA 서명자가 됩니다.",
   "Account policy": "계정 정책",
   Vault: "Vault",
   Wallet: "Wallet",
@@ -135,12 +123,30 @@ const KO: Record<string, string> = {
   "Run verification": "검증 실행",
   "Arc PQ Safe": "Arc PQ Safe",
   "ECDSA + SLH-DSA": "ECDSA + SLH-DSA",
+  'Open <a href="#/keys">Keys</a>, enter a password and click <b>Generate new key</b>. The key is saved encrypted in this browser and listed under <b>Saved keys</b>. Click <b>Download backup</b> and keep the file with the password, then click <b>Unlock</b>.':
+    '<a href="#/keys">키</a> 탭에서 비밀번호를 입력하고 <b>새 키 만들기</b>를 누르세요. 키는 이 브라우저에 암호화되어 저장되고 <b>저장된 키</b> 목록에 나타납니다. <b>백업 다운로드</b>로 파일을 받아 비밀번호와 함께 보관한 뒤 <b>잠금 해제</b>를 누르세요.',
+  'Open <a href="#/create">Create</a>. Pick <b>Wallet</b> for immediate transfers or <b>Vault</b> with a 24 hour, 1 hour or zero delay, then click <b>Deploy account</b> and confirm in your wallet. The account backup is saved in this browser; download it from <a href="#/keys">Keys</a>.':
+    '<a href="#/create">생성</a> 탭에서 바로 송금하는 <b>Wallet</b>이나, 24시간·1시간·즉시 중 대기 시간을 고른 <b>Vault</b>를 선택하세요. <b>계정 배포</b>를 누르고 지갑에서 승인합니다. 계정 백업은 이 브라우저에 저장되며, <a href="#/keys">키</a> 탭에서 내려받을 수 있습니다.',
+  "Your post-quantum key is saved encrypted in this browser. Download a backup and keep your ECDSA wallet: losing either key prevents withdrawals.":
+    "양자내성 키는 이 브라우저에 암호화되어 저장됩니다. 백업을 내려받고 ECDSA 지갑도 잘 보관하세요. 둘 중 하나라도 잃으면 출금할 수 없습니다.",
+  Password: "비밀번호",
+  "Encrypts new keys and unlocks saved ones. At least 12 characters.":
+    "새 키를 암호화하고 저장된 키를 잠금 해제할 때 씁니다. 12자 이상.",
+  "Generate new key": "새 키 만들기",
+  "Saved in this browser": "이 브라우저에 저장됨",
+  "Saved keys": "저장된 키",
+  "Download backup": "백업 다운로드",
+  "Keys stay encrypted in this browser. Clearing site data or switching browsers removes them, so download a backup and keep it with the password.":
+    "키는 이 브라우저에 암호화된 채로 저장됩니다. 사이트 데이터를 지우거나 브라우저를 바꾸면 사라지니, 백업을 내려받아 비밀번호와 함께 보관하세요.",
+  "Restore from a backup file": "백업 파일로 복원",
+  "Backup file": "백업 파일",
+  "Unlock file": "파일로 잠금 해제",
+  "Unlock your key first. A connected EOA pays deployment gas and becomes the ECDSA signer.":
+    "먼저 키를 잠금 해제하세요. 연결된 EOA가 배포 가스비를 내고 ECDSA 서명자가 됩니다.",
 };
 
 // Dynamic messages: whole strings or prefixes followed by a value.
 const MSG: Record<string, string> = {
-  "Backup downloaded. It is not stored in this browser, so keep the file and password safe. Select it under Restore backup to unlock.":
-    "백업 파일을 내려받았습니다. 이 브라우저에는 저장되지 않으니 파일과 비밀번호를 잘 보관하세요. 백업 파일로 잠금 해제에서 그 파일을 선택하세요.",
   "Incorrect password or damaged backup.":
     "비밀번호가 틀렸거나 백업 파일이 손상되었습니다.",
   "Expected digest": "32바이트 다이제스트가 필요합니다",
@@ -204,6 +210,16 @@ const MSG: Record<string, string> = {
   "Restore the encrypted backup to unlock.":
     "암호화 백업을 불러와 잠금 해제하세요.",
   "Local verification failed": "로컬 검증에 실패했습니다",
+  "Key saved in this browser. Download a backup now: clearing site data or switching browsers loses it.":
+    "키를 이 브라우저에 저장했습니다. 지금 백업을 내려받으세요. 사이트 데이터를 지우거나 브라우저를 바꾸면 사라집니다.",
+  "Backup downloaded. Keep the file and password safe.":
+    "백업을 내려받았습니다. 파일과 비밀번호를 잘 보관하세요.",
+  "Account backup saved in this browser. Download it from Keys.":
+    "계정 백업을 이 브라우저에 저장했습니다. 키 탭에서 내려받으세요.",
+  "Select a saved key first": "먼저 저장된 키를 선택하세요",
+  "not backed up": "백업 안 됨",
+  "Key ": "키 ",
+  "No saved keys": "저장된 키 없음",
 };
 
 const norm = (s: string) => s.replace(/\s+/g, " ").trim();

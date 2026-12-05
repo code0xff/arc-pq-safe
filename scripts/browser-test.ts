@@ -39,8 +39,12 @@ try {
   // Test credentials exist only in this temporary browser context.
   const pass = "one-time-browser-test-password";
   await page.locator("#password").fill(pass);
-  const exported = page.waitForEvent("download");
   await page.locator("#generate").click();
+  await page.waitForFunction(() =>
+    document.querySelector("#savedKey").textContent.includes("0x"),
+  );
+  const exported = page.waitForEvent("download");
+  await page.locator("#downloadKey").click();
   const download = await exported,
     backup = await readFile(await download.path());
   console.log("Encrypted backup exported");

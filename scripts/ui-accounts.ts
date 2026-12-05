@@ -91,9 +91,10 @@ try {
       id,
     );
   }
-  const exported = page.waitForEvent("download");
   await page.locator("#password").fill(pass);
   await click("generate");
+  const exported = page.waitForEvent("download");
+  await click("downloadKey");
   const backup = await readFile(await (await exported).path());
   await page.locator("#backup").setInputFiles({
     name: "key.json",
