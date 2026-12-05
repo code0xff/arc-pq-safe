@@ -13,14 +13,15 @@
   <body>
     <header class="site-header">
       <div class="site-header-row">
-        <span class="brand">
+        <a class="brand" href="#/home">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z" />
             <path d="M9 12l2 2 4-4" />
           </svg>
           <span>Arc PQ Safe</span>
-        </span>
+        </a>
         <nav aria-label="Workspace">
+          <a href="#/home">Home</a>
           <a href="#/accounts">Account</a>
           <a href="#/keys">Keys</a>
           <a href="#/create">Create</a>
@@ -42,7 +43,144 @@
       </div>
     </header>
     <main>
-      <section id="accounts">
+      <section id="home">
+        <div class="hero">
+          <p class="eyebrow">Arc Testnet · Experimental</p>
+          <h1>A USDC account that needs two signatures</h1>
+          <p>
+            Arc PQ Safe is a self-custodial Wallet or Vault for native USDC.
+            Every payment is signed twice: once by your ECDSA wallet and once by
+            a post-quantum SLH-DSA key that never leaves your browser. One
+            signature alone moves nothing.
+          </p>
+          <div class="actions">
+            <a class="button primary" href="#/keys">Get started</a>
+            <a class="button" href="#/accounts">Open an account</a>
+          </div>
+        </div>
+
+        <ul class="features">
+          <li>
+            <b>Hybrid authorization</b>
+            <span
+              >The contract checks an EIP-712 ECDSA signature and an
+              SLH-DSA-SHA2-128s signature over the same digest.</span
+            >
+          </li>
+          <li>
+            <b>Wallet or Vault</b>
+            <span
+              >A Wallet transfers immediately. A Vault queues each withdrawal
+              behind a fixed delay you can cancel.</span
+            >
+          </li>
+          <li>
+            <b>No server</b>
+            <span
+              >A static page talking to Arc RPC. Keys are generated and
+              encrypted in your browser.</span
+            >
+          </li>
+        </ul>
+
+        <div class="guide-head">
+          <h2>How to use it</h2>
+          <p>Seven steps, from an empty browser to a settled payment.</p>
+        </div>
+        <ol class="steps">
+          <li>
+            <h3>Prepare a browser wallet</h3>
+            <p>
+              Add Arc Testnet to an EIP-1193 wallet such as MetaMask, then get
+              test USDC from the
+              <a href="https://faucet.circle.com/" rel="noreferrer"
+                >Circle faucet</a
+              >. This wallet pays gas and becomes the ECDSA signer of your
+              account.
+            </p>
+            <dl class="spec">
+              <div>
+                <dt>Chain ID</dt>
+                <dd>5042002</dd>
+              </div>
+              <div>
+                <dt>RPC</dt>
+                <dd>https://rpc.testnet.arc.io</dd>
+              </div>
+              <div>
+                <dt>Currency</dt>
+                <dd>USDC, 18 decimals</dd>
+              </div>
+            </dl>
+          </li>
+          <li>
+            <h3>Generate your post-quantum key</h3>
+            <p>
+              Open <a href="#/keys">Keys</a>, enter a backup password and click
+              <b>Generate encrypted backup</b>. Save the downloaded file. Select
+              it under <b>Restore backup to unlock</b> and click <b>Unlock</b>.
+            </p>
+          </li>
+          <li>
+            <h3>Create the account</h3>
+            <p>
+              Open <a href="#/create">Create</a>. Pick <b>Wallet</b> for
+              immediate transfers or <b>Vault</b> with a 24 hour, 1 hour or zero
+              delay, then click <b>Deploy account</b> and confirm in your
+              wallet. Download the account-bound backup the app offers.
+            </p>
+          </li>
+          <li>
+            <h3>Fund it</h3>
+            <p>
+              Open <a href="#/accounts">Account</a> to see the address and
+              balance. On <a href="#/payments">Payments</a>, enter an amount and
+              click <b>Deposit from gas wallet</b>, or send test USDC to the
+              account address from anywhere.
+            </p>
+          </li>
+          <li>
+            <h3>Sign a payment</h3>
+            <p>
+              On <a href="#/payments">Payments</a>, enter a recipient and amount
+              and click <b>Sign payment and export bundle</b>. Your wallet signs
+              the EIP-712 intent, the unlocked key adds the SLH-DSA signature,
+              and a public bundle file is downloaded.
+            </p>
+          </li>
+          <li>
+            <h3>Submit it</h3>
+            <p>
+              Select the bundle under <b>Signed bundle</b> and click
+              <b>Simulate and submit bundle</b>. Review the decoded details
+              first. Any funded wallet can pay this fee, so signing and
+              submitting can happen on different machines.
+            </p>
+          </li>
+          <li>
+            <h3>Vault only: execute or cancel</h3>
+            <p>
+              A Vault payment is queued, not sent. Paste the request ID under
+              <b>Vault requests</b> and click <b>Read request</b> to see its
+              window. After the delay, click <b>Execute withdrawal</b>. To stop
+              it, click <b>Sign cancellation and export</b> and submit that
+              bundle. Requests expire seven days after the delay.
+            </p>
+          </li>
+        </ol>
+
+        <div class="card notice">
+          <h2>Before you put money in</h2>
+          <p>
+            Withdrawals need both keys. Losing the encrypted backup, its
+            password or the ECDSA wallet locks the funds for good, and no one
+            can recover them. This is experimental software on a testnet; use
+            test USDC only. You can check the post-quantum key at any time in
+            the <a href="#/playground">Playground</a>.
+          </p>
+        </div>
+      </section>
+      <section id="accounts" hidden>
         <div class="intro">
           <p class="eyebrow">01 / Account</p>
           <h1>Account overview</h1>

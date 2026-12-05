@@ -80,7 +80,7 @@ async function file(id, max) {
 }
 function route() {
   const parts = location.hash.slice(2).split("/");
-  let target = parts[0] || "accounts";
+  let target = parts[0] || "home";
   if (target === "account" && /^0x[0-9a-fA-F]{40}$/.test(parts[1] || "")) {
     $("address").value = parts[1];
     target = parts[2] === "requests" ? "payments" : "accounts";
@@ -88,7 +88,7 @@ function route() {
   }
   if (["sign", "submit"].includes(target)) target = "payments";
   if (target === "settings") target = "keys";
-  if (!document.getElementById(target)) target = "accounts";
+  if (!document.getElementById(target)) target = "home";
   document
     .querySelectorAll("section")
     .forEach((s) => (s.hidden = s.id !== target));
