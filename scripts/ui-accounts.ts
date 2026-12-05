@@ -103,13 +103,13 @@ try {
   await page.locator("#password").fill(pass);
   await click("restore");
   for (const kind of ["Wallet", "Vault"]) {
-    await page.locator('a[href="#/create"]').click();
+    await page.locator('nav a[href="#/create"]').click();
     await page.locator("#kind").selectOption(kind);
     await page.locator("#delay").selectOption("0");
     await click("deploy");
     assert.match(await page.locator("#feedback").textContent(), /^Deployed /);
     const address = await page.locator("#address").inputValue();
-    await page.locator('a[href="#/payments"]').click();
+    await page.locator('nav a[href="#/payments"]').click();
     await page.locator("#amount").fill("0.000001");
     await click("deposit");
     assert.equal(await provider.getBalance(address), 1000000000000n);
@@ -136,7 +136,7 @@ try {
       initial + 1000000000000n,
     );
     assert.equal(await provider.getBalance(address), 0n);
-    await page.locator('a[href="#/accounts"]').click();
+    await page.locator('nav a[href="#/accounts"]').click();
     await click("activity");
     assert.match(
       await page.locator("#history").textContent(),
