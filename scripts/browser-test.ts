@@ -61,7 +61,7 @@ try {
     document.querySelector("#fingerprint").textContent.includes("PQ key"),
   );
   console.log("Backup restored after wrong-password rejection");
-  await page.locator('a[href="#/playground"]').click();
+  await page.locator('nav a[href="#/playground"]').click();
   await page.locator("#probe").click();
   await page.waitForFunction(
     () => document.querySelector("#proof").textContent.includes("Arc verified"),
@@ -69,12 +69,12 @@ try {
     { timeout: 90000 },
   );
   console.log("Browser-generated signature verified on Arc Testnet");
-  await page.locator('a[href="#/keys"]').click();
+  await page.locator('nav a[href="#/keys"]').click();
   await page.locator("#lock").click();
   await page.waitForFunction(
     () => document.querySelector("#feedback").textContent === "Locked.",
   );
-  await page.locator('a[href="#/playground"]').click();
+  await page.locator('nav a[href="#/playground"]').click();
   await page.locator("#probe").click();
   await page.waitForFunction(() =>
     document.querySelector("#feedback").textContent.includes("Unlock"),
