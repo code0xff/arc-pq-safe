@@ -29,6 +29,33 @@
           <a href="#/playground">Playground</a>
         </nav>
         <span class="network"><i></i>Arc Testnet</span>
+        <div class="lang" data-lang-picker>
+          <button
+            id="langBtn"
+            class="icon lang-btn"
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="langMenu"
+            aria-label="Language / 언어"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <path
+                d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"
+              />
+            </svg>
+            <span id="langCode">EN</span>
+          </button>
+          <div id="langMenu" class="menu" role="menu" hidden>
+            <button type="button" role="menuitemradio" data-set-lang="ko">
+              한국어
+            </button>
+            <button type="button" role="menuitemradio" data-set-lang="en">
+              English
+            </button>
+          </div>
+        </div>
         <button id="theme" class="icon" type="button" aria-label="Toggle theme">
           <svg class="moon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
@@ -206,9 +233,13 @@
         <div class="columns">
           <div class="card">
             <h2>Account</h2>
-            <label>Saved accounts<select id="saved"></select></label>
             <label
-              >Vault or Wallet address<input id="address" placeholder="0x…"
+              ><span>Saved accounts</span
+              ><select id="saved"></select
+            ></label>
+            <label
+              ><span>Vault or Wallet address</span
+              ><input id="address" placeholder="0x…"
             /></label>
             <button class="primary" id="inspect">Read account</button>
             <output id="overview"
@@ -242,17 +273,16 @@
         </div>
         <div class="card">
           <label
-            >Backup password<input
-              type="password"
-              id="password"
-              autocomplete="off"
+            ><span>Backup password</span
+            ><input type="password" id="password" autocomplete="off"
           /></label>
           <button class="primary" id="generate">
             Generate encrypted backup
           </button>
           <hr />
           <label
-            >Restore backup to unlock<input type="file" id="backup"
+            ><span>Restore backup to unlock</span
+            ><input type="file" id="backup"
           /></label>
           <div class="actions">
             <button id="restore">Unlock</button>
@@ -274,13 +304,15 @@
         <div class="card">
           <div class="grid">
             <label
-              >Account policy<select id="kind">
-                <option>Vault</option>
-                <option>Wallet</option>
+              ><span>Account policy</span
+              ><select id="kind">
+                <option value="Vault">Vault</option>
+                <option value="Wallet">Wallet</option>
               </select></label
             >
             <label
-              >Vault delay<select id="delay">
+              ><span>Vault delay</span
+              ><select id="delay">
                 <option value="86400">24 hours</option>
                 <option value="3600">1 hour</option>
                 <option value="0">Immediate</option>
@@ -304,15 +336,20 @@
           <div class="card">
             <h2>Sign</h2>
             <label
-              >Amount in USDC<input id="amount" inputmode="decimal"
+              ><span>Amount in USDC</span
+              ><input id="amount" inputmode="decimal"
             /></label>
             <button id="deposit">Deposit from gas wallet</button>
-            <label>Recipient<input id="recipient" placeholder="0x…" /></label>
+            <label
+              ><span>Recipient</span><input id="recipient" placeholder="0x…"
+            /></label>
             <button id="sign">Sign payment and export bundle</button>
           </div>
           <div class="card">
             <h2>Submit</h2>
-            <label>Signed bundle<input type="file" id="bundle" /></label>
+            <label
+              ><span>Signed bundle</span><input type="file" id="bundle"
+            /></label>
             <button class="primary" id="submit">
               Simulate and submit bundle
             </button>
@@ -324,7 +361,9 @@
             Queued amounts are unreserved. Execution expires seven days after
             the delay.
           </p>
-          <label>Request ID<input id="request" placeholder="0x…" /></label>
+          <label
+            ><span>Request ID</span><input id="request" placeholder="0x…"
+          /></label>
           <div class="actions">
             <button id="status">Read request</button>
             <button id="execute">Execute withdrawal</button>
