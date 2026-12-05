@@ -19,6 +19,7 @@ import factoryArtifact from "../generated/PQAccountFactory.json";
 import wallet from "../generated/PQWallet.json";
 import vault from "../generated/PQVault.json";
 import { CHAIN, RPC, typed, digest } from "./sdk.ts";
+import { t, applyLang, initialLang, getLang, type Lang } from "./i18n.ts";
 const $ = <K extends string>(id: K) => {
   const element = document.getElementById(id);
   if (!element) throw Error("Missing UI element: " + id);
@@ -101,8 +102,62 @@ function route() {
       ),
     );
   $("active").textContent =
-    "Account: " + ($("address").value || "Select an address under Account.");
+    t("Account: ") +
+    ($("address").value || t("Select an address under Account."));
 }
+const delayText = (n: bigint) =>
+  getLang() === "ko" ? "대기 시간 " + n + "초" : "Delay " + n + " seconds";
+function setLang(next: Lang) {
+  applyLang(next);
+  localStorage.lang = next;
+  $("langCode").textContent = next.toUpperCase();
+  const saved = $("saved") as HTMLSelectElement;
+  if (saved.options[0]) saved.options[0].text = t("Select a saved account");
+  document
+    .querySelectorAll("[data-set-lang]")
+    .forEach((b) =>
+      b.setAttribute(
+        "aria-checked",
+        String(b.getAttribute("data-set-lang") === next),
+      ),
+    );
+  route();
+}
+const langMenu = $("langMenu"),
+  langBtn = $("langBtn");
+const toggleLangMenu = (open: boolean) => {
+  langMenu.hidden = !open;
+  langBtn.setAttribute("aria-expanded", String(open));
+};
+langBtn.onclick = () => toggleLangMenu(langMenu.hidden);
+langMenu.querySelectorAll<HTMLButtonElement>("[data-set-lang]").forEach(
+  (b) =>
+    (b.onclick = () => {
+      setLang(b.dataset.setLang as Lang);
+      toggleLangMenu(false);
+      langBtn.focus();
+    }),
+);
+document.addEventListener("pointerdown", (e) => {
+  if (!(e.target as Element).closest("[data-lang-picker]"))
+    toggleLangMenu(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !langMenu.hidden) {
+    toggleLangMenu(false);
+    langBtn.focus();
+  }
+});
+applyLang(initialLang());
+$("langCode").textContent = getLang().toUpperCase();
+document
+  .querySelectorAll("[data-set-lang]")
+  .forEach((b) =>
+    b.setAttribute(
+      "aria-checked",
+      String(b.getAttribute("data-set-lang") === getLang()),
+    ),
+  );
 onhashchange = route;
 route();
 let theme =
@@ -170,7 +225,7 @@ async function account() {
   };
 }
 async function receipt(tx) {
-  $("feedback").textContent = "Submitted " + tx.hash;
+  $("feedback").textContent = t("Submitted ") + tx.hash;
   const r = await tx.wait();
   if (r?.status !== 1) throw Error("Receipt unavailable or failed: " + tx.hash);
   return r;
@@ -266,7 +321,7 @@ async function prepare(
 async function listAccounts() {
   const items = await savedAccounts();
   const box = $("saved");
-  box.replaceChildren(new Option("Select a saved account", ""));
+  box.replaceChildren(new Option(t("Select a saved account"), ""));
   for (const item of items)
     box.add(
       new Option(item.backup.binding.kind + " · " + item.account, item.account),
@@ -294,7 +349,7 @@ async function unlock(backup: Backup) {
       await storeAccount(backup);
       await listAccounts();
     }
-    $("fingerprint").textContent = "PQ key: " + pub;
+    $("fingerprint").textContent = t("PQ key: ") + pub;
     return "Unlocked for five minutes.";
   } catch (e) {
     await work("lock");
@@ -333,7 +388,7 @@ async function historyPage(older) {
   const entries = items.map((l) => {
     if (l.address.toLowerCase() !== a.addr.toLowerCase())
       return (
-        "Deposit · " +
+        t("Deposit · ") +
         formatEther(BigInt(l.data)) +
         " USDC · " +
         l.transactionHash
@@ -349,8 +404,8 @@ async function historyPage(older) {
       String(e.args[0])
     );
   });
-  const rangeText = "Blocks " + start + "–" + end;
-  const line = rangeText + "\n" + (entries.join("\n") || "No events");
+  const rangeText = t("Blocks ") + start + "–" + end;
+  const line = rangeText + "\n" + (entries.join("\n") || t("No events"));
   $("history").textContent =
     older && historyCursor?.addr === a.addr
       ? $("history").textContent + "\n" + line
@@ -371,7 +426,8 @@ const actions = {
   older: () => historyPage(true),
   connect: async () => {
     const s = await signer();
-    return ($("payer").textContent = "Gas wallet: " + (await s.getAddress()));
+    return ($("payer").textContent =
+      t("Gas wallet: ") + (await s.getAddress()));
   },
   generate: async () => {
     const backup = await work("create", { password: $("password").value });
@@ -391,18 +447,16 @@ const actions = {
     const a = await account();
     $("balance").textContent = formatEther(a.balance) + " USDC";
     $("policy").textContent = a.isVault
-      ? "Vault · Timelocked withdrawal"
-      : "Wallet · Immediate transfer";
+      ? t("Vault · Timelocked withdrawal")
+      : t("Wallet · Immediate transfer");
     $("authorization").textContent = "ECDSA + SLH-DSA";
     return ($("overview").textContent = [
       a.isVault ? "Quantum Vault" : "Quantum Wallet",
       formatEther(a.balance) + " USDC",
-      "Nonce " + a.nonce,
+      t("Nonce ") + a.nonce,
       "ECDSA " + a.owner,
       "PQ " + a.key,
-      ...(a.isVault
-        ? ["Delay " + (await a.c.withdrawalDelay()) + " seconds"]
-        : []),
+      ...(a.isVault ? [delayText(await a.c.withdrawalDelay())] : []),
     ].join("\n"));
   },
   deploy: async () => {
@@ -506,18 +560,18 @@ const actions = {
     const now = BigInt((await rpc.getBlock("latest")).timestamp);
     return ($("requestInfo").textContent =
       r.amount === 0n
-        ? "No pending request"
+        ? t("No pending request")
         : [
             now < r.executeAfter
-              ? "Timelocked"
+              ? t("Timelocked")
               : now > r.expiresAt
-                ? "Expired"
-                : "Ready to execute",
+                ? t("Expired")
+                : t("Ready to execute"),
             r.recipient,
             formatEther(r.amount) + " USDC",
-            "Executable " +
+            t("Executable ") +
               new Date(Number(r.executeAfter) * 1000).toISOString(),
-            "Expires " + new Date(Number(r.expiresAt) * 1000).toISOString(),
+            t("Expires ") + new Date(Number(r.expiresAt) * 1000).toISOString(),
           ].join("\n"));
   },
   execute: async () => {
@@ -532,7 +586,7 @@ const actions = {
   },
   probe: async () => {
     return ($("proof").textContent =
-      "Arc verified 7,856-byte signature for digest " + (await probe()));
+      t("Arc verified 7,856-byte signature for digest ") + (await probe()));
   },
 };
 for (const [id, fn] of Object.entries(actions))
@@ -541,16 +595,16 @@ for (const [id, fn] of Object.entries(actions))
       (id) => $(id) as HTMLButtonElement,
     );
     buttons.forEach((b) => (b.disabled = true));
-    $("feedback").textContent = "Working…";
+    $("feedback").textContent = t("Working…");
     try {
       if (
         !["lock", "generate", "restore"].includes(id) &&
         (await rpc.getNetwork()).chainId !== BigInt(CHAIN)
       )
         throw Error("Unexpected RPC network");
-      $("feedback").textContent = await fn();
+      $("feedback").textContent = t(await fn());
     } catch (e) {
-      $("feedback").textContent = e.shortMessage ?? e.message;
+      $("feedback").textContent = t(e.shortMessage ?? e.message);
     } finally {
       buttons.forEach((b) => (b.disabled = false));
     }
