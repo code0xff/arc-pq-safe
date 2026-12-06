@@ -147,6 +147,8 @@ const KO: Record<string, string> = {
 
 // Dynamic messages: whole strings or prefixes followed by a value.
 const MSG: Record<string, string> = {
+  "You have keys that are not backed up. If browser data is cleared, they cannot be recovered.":
+    "백업하지 않은 키가 있습니다. 브라우저 데이터가 지워지면 복구할 수 없습니다.",
   "Incorrect password or damaged backup.":
     "비밀번호가 틀렸거나 백업 파일이 손상되었습니다.",
   "Expected digest": "32바이트 다이제스트가 필요합니다",
