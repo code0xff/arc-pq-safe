@@ -233,6 +233,7 @@ export const getLang = () => lang;
 export function t(en: string): string {
   if (lang === "en") return en;
   if (MSG[en] !== undefined) return MSG[en];
+  if (KO[en] !== undefined) return KO[en];
   for (const k of Object.keys(MSG))
     if (k.endsWith(" ") && en.startsWith(k)) return MSG[k] + en.slice(k.length);
   return en;

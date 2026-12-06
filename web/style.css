@@ -855,7 +855,7 @@ footer span:first-child {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-top: 24px;
+  margin: 24px 0;
   padding: 14px 18px;
   border: 1px solid #e0a100;
   border-radius: var(--radius-ctl);
