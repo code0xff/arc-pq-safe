@@ -118,7 +118,7 @@ function setLang(next: Lang) {
   localStorage.lang = next;
   $("langCode").textContent = next.toUpperCase();
   const saved = $("saved") as HTMLSelectElement;
-  if (saved.options[0]) saved.options[0].text = t("Select a saved account");
+  listAccounts().catch(() => {});
   document
     .querySelectorAll("[data-set-lang]")
     .forEach((b) =>
@@ -354,9 +354,46 @@ async function listAccounts(select?: string) {
       ),
     );
   if (!keyBox.options.length) keyBox.add(new Option(t("No saved keys"), ""));
+  const pending = [
+    ...keys
+      .filter((k) => k.downloaded === false)
+      .map((k) => "key:" + k.publicKey),
+    ...items
+      .filter((a) => a.downloaded === false)
+      .map((a) => "account:" + a.account),
+  ];
+  backupWarning(pending);
   if ([...keyBox.options].some((o) => o.value === previous))
     keyBox.value = previous;
   return items;
+}
+function backupWarning(pending: string[]) {
+  for (const section of ["keys", "accounts"]) {
+    const intro = document.querySelector("#" + section + " .intro");
+    let box = document.getElementById(section + "Warn");
+    if (!pending.length || !intro) {
+      box?.remove();
+      continue;
+    }
+    if (!box) {
+      box = document.createElement("div");
+      box.id = section + "Warn";
+      box.className = "warn";
+      box.setAttribute("role", "alert");
+      intro.after(box);
+    }
+    const text = document.createElement("p");
+    text.textContent = t(
+      "You have keys that are not backed up. If browser data is cleared, they cannot be recovered.",
+    );
+    const button = document.createElement("button");
+    button.textContent = t("Download backup");
+    button.onclick = () => {
+      ($("savedKey") as HTMLSelectElement).value = pending[0];
+      $("downloadKey").click();
+    };
+    box.replaceChildren(text, button);
+  }
 }
 listAccounts().catch(() => {});
 async function selectedBackup() {

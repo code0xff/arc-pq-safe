@@ -847,3 +847,34 @@ footer span:first-child {
     transition: none !important;
   }
 }
+
+/* Backup warning */
+
+.warn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 24px;
+  padding: 14px 18px;
+  border: 1px solid #e0a100;
+  border-radius: var(--radius-ctl);
+  background: color-mix(in srgb, #e0a100 12%, var(--surface));
+  color: var(--ink);
+}
+
+.warn p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.warn button {
+  flex: none;
+}
+
+@media (max-width: 719px) {
+  .warn {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
