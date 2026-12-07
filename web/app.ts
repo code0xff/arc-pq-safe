@@ -260,7 +260,7 @@ async function account() {
   };
 }
 async function receipt(tx) {
-  $("feedback").textContent = t("Submitted ") + tx.hash;
+  toast(t("Submitted ") + tx.hash, "busy");
   const r = await tx.wait();
   if (r?.status !== 1) throw Error("Receipt unavailable or failed: " + tx.hash);
   return r;
@@ -707,22 +707,33 @@ const actions = {
       t("Arc verified 7,856-byte signature for digest ") + (await probe()));
   },
 };
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+function toast(text: string, kind: "busy" | "ok" | "error") {
+  const box = $("feedback");
+  box.textContent = text;
+  box.dataset.kind = kind;
+  box.dataset.show = "true";
+  clearTimeout(toastTimer);
+  if (kind === "ok")
+    toastTimer = setTimeout(() => (box.dataset.show = "false"), 8000);
+}
+$("feedback").onclick = () => ($("feedback").dataset.show = "false");
 for (const [id, fn] of Object.entries(actions))
   $(id).onclick = async () => {
     const buttons = Object.keys(actions).map(
       (id) => $(id) as HTMLButtonElement,
     );
     buttons.forEach((b) => (b.disabled = true));
-    $("feedback").textContent = t("Working…");
+    toast(t("Working…"), "busy");
     try {
       if (
         !["lock", "generate", "restore", "downloadKey"].includes(id) &&
         (await rpc.getNetwork()).chainId !== BigInt(CHAIN)
       )
         throw Error("Unexpected RPC network");
-      $("feedback").textContent = t(await fn());
+      toast(t(await fn()), "ok");
     } catch (e) {
-      $("feedback").textContent = t(e.shortMessage ?? e.message);
+      toast(t(e.shortMessage ?? e.message), "error");
     } finally {
       buttons.forEach((b) => (b.disabled = false));
     }

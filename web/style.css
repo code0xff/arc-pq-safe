@@ -747,12 +747,55 @@ output:empty:not([role="status"]),
 }
 
 #feedback {
-  margin-top: 16px;
+  position: fixed;
+  z-index: 50;
+  left: 50%;
+  bottom: 24px;
+  width: min(560px, calc(100vw - 32px));
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+  font: 14px/1.5 var(--sans);
+  cursor: pointer;
+  transform: translate(-50%, 0);
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
 }
 
-#feedback:empty {
-  margin: 0;
-  padding: 0;
+#feedback:not([data-show="true"]) {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 12px);
+}
+
+#feedback[data-kind="busy"]::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  animation: pulse 1s infinite alternate;
+}
+
+#feedback[data-kind="error"] {
+  border-color: #d93025;
+  background: color-mix(in srgb, #d93025 8%, var(--surface));
+}
+
+#feedback[data-kind="ok"] {
+  border-color: #1e8e3e;
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.2;
+  }
 }
 
 /* Footer */
