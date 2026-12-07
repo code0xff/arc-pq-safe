@@ -174,15 +174,44 @@ $("theme").onclick = () => {
   theme = theme === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = localStorage.theme = theme;
 };
+const CHAIN_HEX = "0x" + CHAIN.toString(16);
+async function switchChain(ethereum: NonNullable<typeof window.ethereum>) {
+  try {
+    await ethereum.request({
+      method: "wallet_switchEthereumChain",
+      params: [{ chainId: CHAIN_HEX }],
+    });
+  } catch (e) {
+    const err = e as {
+      code?: number;
+      message?: string;
+      data?: { originalError?: { code?: number } };
+    };
+    const unknown =
+      err.code === 4902 ||
+      err.data?.originalError?.code === 4902 ||
+      /unrecognized|not added|unknown chain/i.test(err.message ?? "");
+    if (!unknown) throw e;
+    await ethereum.request({
+      method: "wallet_addEthereumChain",
+      params: [
+        {
+          chainId: CHAIN_HEX,
+          chainName: "Arc Testnet",
+          nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 },
+          rpcUrls: [RPC],
+          blockExplorerUrls: ["https://explorer.testnet.arc.io"],
+        },
+      ],
+    });
+  }
+}
 async function signer() {
   const ethereum = window.ethereum;
   if (!ethereum) throw Error("An EIP-1193 wallet is required.");
   await ethereum.request({ method: "eth_requestAccounts" });
   if (Number(await ethereum.request({ method: "eth_chainId" })) !== CHAIN)
-    await ethereum.request({
-      method: "wallet_switchEthereumChain",
-      params: [{ chainId: "0x4cef52" }],
-    });
+    await switchChain(ethereum);
   const browser = new BrowserProvider(ethereum);
   if ((await browser.getNetwork()).chainId !== BigInt(CHAIN))
     throw Error("Select Arc Testnet");
