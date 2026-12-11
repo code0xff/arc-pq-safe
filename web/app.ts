@@ -1,18 +1,22 @@
-import type { SignedBundle, Backup, WorkerOperations } from "./types.ts";
+import type {
+  SignedBundle,
+  Backup,
+  Unlocked,
+  WorkerOperations,
+} from "./types.ts";
 import {
   id as eventTopic,
   zeroPadValue,
-  BrowserProvider,
   JsonRpcProvider,
   Contract,
   ContractFactory,
   formatEther,
   parseEther,
-  hexlify,
   randomBytes,
   keccak256,
   verifyTypedData,
   getAddress,
+  isAddress,
 } from "ethers";
 import {
   storeAccount,
@@ -20,41 +24,56 @@ import {
   storeKey,
   savedKeys,
   markDownloaded,
+  removeKey,
 } from "./store.ts";
 import factoryArtifact from "../generated/PQAccountFactory.json";
 import wallet from "../generated/PQWallet.json";
 import vault from "../generated/PQVault.json";
-import { CHAIN, RPC, typed, digest } from "./sdk.ts";
-import { t, applyLang, initialLang, getLang, type Lang } from "./i18n.ts";
-const $ = <K extends string>(id: K) => {
+import { CHAIN, typed, digest, RPC } from "./sdk.ts";
+import { WorkerSigner } from "./signer.ts";
+import { t, L, applyLang, initialLang, getLang, type Lang } from "./i18n.ts";
+
+/* ───────────── Basics ───────────── */
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => {
   const element = document.getElementById(id);
   if (!element) throw Error("Missing UI element: " + id);
-  return element as K extends "saved" | "kind" | "delay"
-    ? HTMLSelectElement
-    : K extends
-          | "address"
-          | "backup"
-          | "bundle"
-          | "request"
-          | "amount"
-          | "password"
-          | "recipient"
-      ? HTMLInputElement
-      : HTMLElement;
+  return element as T;
 };
-const rpc = new JsonRpcProvider(RPC);
+const input = (id: string) => $<HTMLInputElement>(id);
+const esc = (s: string) =>
+  s.replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+const short = (h: string) => h.slice(0, 6) + "…" + h.slice(-4);
+const FAUCET = "https://faucet.circle.com/";
+const EXPLORER = "https://explorer.testnet.arc.io";
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+const rpc = new JsonRpcProvider(RPC, CHAIN, { staticNetwork: true });
 const pq = new Contract(
   "0x1800000000000000000000000000000000000004",
   ["function verifySlhDsaSha2128s(bytes,bytes,bytes) view returns(bool)"],
   rpc,
 );
+
+/* ───────────── Key worker ───────────── */
+
 const worker = new Worker(new URL("./worker.ts", import.meta.url), {
   type: "module",
 });
-let pub,
-  seq = 0;
+let seq = 0;
 const pending = new Map();
 worker.onmessage = ({ data }) => {
+  if (data.event === "locked") {
+    lockState();
+    toast(t("Locked after five minutes of inactivity."), "ok");
+    return;
+  }
   const task = pending.get(data.id);
   pending.delete(data.id);
   if ("error" in data) task.reject(Error(data.error));
@@ -70,163 +89,124 @@ function work<K extends keyof WorkerOperations>(
     worker.postMessage({ id, op, ...params });
   });
 }
-function download(name, obj) {
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" }),
-  );
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-async function file(id, max) {
-  const f = ($(id) as HTMLInputElement).files[0];
-  if (!f || f.size > max) throw Error("Choose a valid file.");
-  return JSON.parse(await f.text());
-}
-function route() {
-  const parts = location.hash.slice(2).split("/");
-  let target = parts[0] || "home";
-  if (target === "account" && /^0x[0-9a-fA-F]{40}$/.test(parts[1] || "")) {
-    $("address").value = parts[1];
-    target = parts[2] === "requests" ? "payments" : "accounts";
-    if (target === "accounts") queueMicrotask(() => $("inspect").click());
-  }
-  if (["sign", "submit"].includes(target)) target = "payments";
-  if (target === "settings") target = "keys";
-  if (!document.getElementById(target)) target = "home";
-  document
-    .querySelectorAll("section")
-    .forEach((s) => (s.hidden = s.id !== target));
-  document
-    .querySelectorAll<HTMLAnchorElement>("nav a")
-    .forEach((a) =>
-      a.setAttribute(
-        "aria-current",
-        a.hash === "#/" + target ? "page" : "false",
-      ),
-    );
-  $("active").textContent =
-    t("Account: ") +
-    ($("address").value || t("Select an address under Account."));
-}
-const delayText = (n: bigint) =>
-  getLang() === "ko" ? "대기 시간 " + n + "초" : "Delay " + n + " seconds";
-function setLang(next: Lang) {
-  applyLang(next);
-  localStorage.lang = next;
-  $("langCode").textContent = next.toUpperCase();
-  const saved = $("saved") as HTMLSelectElement;
-  listAccounts().catch(() => {});
-  document
-    .querySelectorAll("[data-set-lang]")
-    .forEach((b) =>
-      b.setAttribute(
-        "aria-checked",
-        String(b.getAttribute("data-set-lang") === next),
-      ),
-    );
-  route();
-}
-const langMenu = $("langMenu"),
-  langBtn = $("langBtn");
-const toggleLangMenu = (open: boolean) => {
-  langMenu.hidden = !open;
-  langBtn.setAttribute("aria-expanded", String(open));
+
+/* ───────────── State ───────────── */
+
+type View =
+  | "welcome"
+  | "restore"
+  | "unlock"
+  | "fund"
+  | "kind"
+  | "creating"
+  | "backup"
+  | "done"
+  | "dashboard";
+type Info = Awaited<ReturnType<typeof account>>;
+const state: {
+  me?: Unlocked;
+  backup?: Backup;
+  info?: Info;
+  delay?: bigint;
+  gas?: bigint;
+  view: View;
+  shown?: View;
+  kind: "Wallet" | "Vault";
+  delayChoice: string;
+  stage: number;
+  newAccount: boolean;
+} = {
+  view: "welcome",
+  kind: "Wallet",
+  delayChoice: "3600",
+  stage: 0,
+  newAccount: false,
 };
-langBtn.onclick = () => toggleLangMenu(langMenu.hidden);
-langMenu.querySelectorAll<HTMLButtonElement>("[data-set-lang]").forEach(
-  (b) =>
-    (b.onclick = () => {
-      setLang(b.dataset.setLang as Lang);
-      toggleLangMenu(false);
-      langBtn.focus();
-    }),
-);
-document.addEventListener("pointerdown", (e) => {
-  if (!(e.target as Element).closest("[data-lang-picker]"))
-    toggleLangMenu(false);
-});
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !langMenu.hidden) {
-    toggleLangMenu(false);
-    langBtn.focus();
-  }
-});
-applyLang(initialLang());
-$("langCode").textContent = getLang().toUpperCase();
-document
-  .querySelectorAll("[data-set-lang]")
-  .forEach((b) =>
-    b.setAttribute(
-      "aria-checked",
-      String(b.getAttribute("data-set-lang") === getLang()),
-    ),
-  );
-onhashchange = route;
-route();
-let theme =
-  localStorage.theme ||
-  (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-document.documentElement.dataset.theme = theme;
-$("theme").onclick = () => {
-  theme = theme === "dark" ? "light" : "dark";
-  document.documentElement.dataset.theme = localStorage.theme = theme;
+const signer = () => {
+  if (!state.me) throw Error("Open your wallet first.");
+  return new WorkerSigner(state.me.address, work, rpc);
 };
-const CHAIN_HEX = "0x" + CHAIN.toString(16);
-async function switchChain(ethereum: NonNullable<typeof window.ethereum>) {
-  try {
-    await ethereum.request({
-      method: "wallet_switchEthereumChain",
-      params: [{ chainId: CHAIN_HEX }],
-    });
-  } catch (e) {
-    const err = e as {
-      code?: number;
-      message?: string;
-      data?: { originalError?: { code?: number } };
-    };
-    const unknown =
-      err.code === 4902 ||
-      err.data?.originalError?.code === 4902 ||
-      /unrecognized|not added|unknown chain/i.test(err.message ?? "");
-    if (!unknown) throw e;
-    await ethereum.request({
-      method: "wallet_addEthereumChain",
-      params: [
-        {
-          chainId: CHAIN_HEX,
-          chainName: "Arc Testnet",
-          nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 },
-          rpcUrls: [RPC],
-          blockExplorerUrls: ["https://explorer.testnet.arc.io"],
-        },
-      ],
-    });
-  }
+function lockState() {
+  state.me = undefined;
+  state.backup = undefined;
+  state.info = undefined;
+  state.gas = undefined;
+  state.newAccount = false;
+  closeSheet();
+  decide();
 }
-async function signer() {
-  const ethereum = window.ethereum;
-  if (!ethereum) throw Error("An EIP-1193 wallet is required.");
-  await ethereum.request({ method: "eth_requestAccounts" });
-  if (Number(await ethereum.request({ method: "eth_chainId" })) !== CHAIN)
-    await switchChain(ethereum);
-  const browser = new BrowserProvider(ethereum);
-  if ((await browser.getNetwork()).chainId !== BigInt(CHAIN))
-    throw Error("Select Arc Testnet");
-  return browser.getSigner();
+
+/* ───────────── Icons ───────────── */
+
+const ICON = {
+  key: '<path d="M15 7a4 4 0 1 0-3.9 5L4 19v2h3v-2h2v-2h2l1.1-1.1A4 4 0 0 0 15 7Z"/><circle cx="15.5" cy="7.5" r="1"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  coin: '<circle cx="12" cy="12" r="9"/><path d="M14.5 9.5c-.4-.9-1.4-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1.1 0-2.1-.6-2.5-1.5M12 6.5v1.5M12 16v1.5"/>',
+  shield:
+    '<path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z"/><path d="M9 12l2 2 4-4"/>',
+  file: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M12 18v-6M9 15l3 3 3-3"/>',
+  send: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+  receive: '<path d="M12 5v14M19 12l-7 7-7-7"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+  check: '<path d="M5 12l5 5L20 7"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  bolt: '<path d="M13 3 5 14h6l-1 7 8-11h-6l1-7Z"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  out: '<path d="M7 17 17 7M8 7h9v9"/>',
+  in: '<path d="M17 7 7 17M16 17H7V8"/>',
+  ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  upload:
+    '<path d="M12 15V4M7 9l5-5 5 5"/><path d="M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4"/>',
+  spark:
+    '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
+};
+const icon = (name: keyof typeof ICON, cls = "") =>
+  `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
+
+/* ───────────── Formatting ───────────── */
+
+function usdc(wei: bigint, digits = 2) {
+  const [i, f = ""] = formatEther(wei).split(".");
+  let frac = f.replace(/0+$/, "");
+  frac =
+    frac.length <= digits
+      ? frac.padEnd(digits, "0")
+      : frac.slice(0, Math.min(frac.length, 6));
+  return BigInt(i).toLocaleString("en-US") + (frac ? "." + frac : "");
 }
-async function probe() {
-  if (!pub) throw Error("Unlock a backup first.");
-  const message = keccak256(randomBytes(32)),
-    signature = await work("sign", { message });
-  if (!(await pq.verifySlhDsaSha2128s(pub, message, signature)))
-    throw Error("Arc rejected the signature");
-  return message;
+function duration(sec: number) {
+  if (sec <= 0) return L("now", "지금");
+  const h = Math.floor(sec / 3600),
+    m = Math.floor((sec % 3600) / 60),
+    s = Math.floor(sec % 60);
+  if (h) return L(`${h}h ${m}m`, `${h}시간 ${m}분`);
+  if (m) return L(`${m}m ${s}s`, `${m}분 ${s}초`);
+  return L(`${s}s`, `${s}초`);
 }
-async function account() {
-  const addr = getAddress($("address").value.trim());
+const delayLabel = (d: bigint | string) =>
+  ({
+    "0": L("No delay", "대기 없음"),
+    "3600": L("1 hour", "1시간"),
+    "86400": L("24 hours", "24시간"),
+  })[String(d)] ?? String(d);
+function ago(ts?: number) {
+  if (!ts) return "";
+  const s = Math.max(0, Math.floor(Date.now() / 1000 - ts));
+  if (s < 60) return L("just now", "방금");
+  if (s < 3600)
+    return L(`${Math.floor(s / 60)} min ago`, `${Math.floor(s / 60)}분 전`);
+  if (s < 86400)
+    return L(`${Math.floor(s / 3600)} h ago`, `${Math.floor(s / 3600)}시간 전`);
+  return new Date(ts * 1000).toLocaleDateString(
+    getLang() === "ko" ? "ko-KR" : "en-US",
+  );
+}
+
+/* ───────────── Chain helpers ───────────── */
+
+async function account(addrText: string) {
+  const addr = getAddress(addrText.trim());
   const c = new Contract(addr, vault.abi, rpc);
   const [owner, key, balance, nonce] = await Promise.all([
     c.ecdsaSigner(),
@@ -251,48 +231,56 @@ async function account() {
   const isVault = matches[0][0] === "PQVault";
   return {
     addr,
-    owner,
-    key,
-    balance,
-    nonce,
+    owner: owner as string,
+    key: key as string,
+    balance: balance as bigint,
+    nonce: nonce as bigint,
     isVault,
     c: new Contract(addr, isVault ? vault.abi : wallet.abi, rpc),
   };
 }
 async function receipt(tx) {
-  toast(t("Submitted ") + tx.hash, "busy");
+  toast(L("Waiting for confirmation…", "확정을 기다리는 중…"), "busy");
   const r = await tx.wait();
   if (r?.status !== 1) throw Error("Receipt unavailable or failed: " + tx.hash);
   return r;
 }
-async function sign(cancel = false) {
-  const a = await account(),
-    s = await signer();
-  if (pub !== a.key || (await s.getAddress()) !== a.owner)
-    throw Error(
-      "Unlock the registered PQ key and connect its paired ECDSA signer.",
-    );
-  const action = cancel
-    ? "CancelWithdrawal"
-    : a.isVault
-      ? "QueueWithdrawal"
-      : "Transfer";
-  const v: Record<string, string> = cancel
-    ? { requestId: $("request").value }
-    : {
-        recipient: getAddress($("recipient").value),
-        amount: parseEther($("amount").value).toString(),
-      };
-  Object.assign(v, {
+async function needGas() {
+  state.gas = await rpc.getBalance(signer().address);
+  if (state.gas === 0n) throw Error("Not enough USDC for fees.");
+}
+async function probe() {
+  if (!state.me) throw Error("Open your wallet first.");
+  const message = keccak256(randomBytes(32)),
+    signature = await work("sign", { message });
+  if (!(await pq.verifySlhDsaSha2128s(state.me.publicKey, message, signature)))
+    throw Error("Arc rejected the signature");
+  return message;
+}
+function current() {
+  if (!state.me || !state.backup?.binding)
+    throw Error("Open your wallet first.");
+  return state.backup.binding.account;
+}
+/** Sign an action with both keys and check it against the live contract. */
+async function buildBundle(
+  action: "Transfer" | "QueueWithdrawal" | "CancelWithdrawal",
+  fields: Record<string, string>,
+) {
+  const a = await account(current());
+  if (a.key !== state.me.publicKey || a.owner !== state.me.address)
+    throw Error("Account binding mismatch");
+  const v: Record<string, string> = {
+    ...fields,
     nonce: a.nonce.toString(),
     keyEpoch: "0",
     deadline: String((await rpc.getBlock("latest")).timestamp + 900),
-  });
+  };
   const { domain, types } = typed(a.addr, action),
     hash = digest(a.addr, action, v);
-  const ec = await s.signTypedData(domain, types, v),
+  const ec = await signer().signTypedData(domain, types, v),
     signature = await work("sign", { message: hash });
-  const b = {
+  const b: SignedBundle = {
     version: 1,
     chainId: CHAIN,
     account: a.addr,
@@ -303,13 +291,9 @@ async function sign(cancel = false) {
     pq: signature,
   };
   await prepare(b, a);
-  download("arc-signed-intent.json", b);
-  return "Signed bundle exported. Request ID: " + hash;
+  return { b, a };
 }
-async function prepare(
-  b: SignedBundle,
-  a: Awaited<ReturnType<typeof account>>,
-) {
+async function prepare(b: SignedBundle, a: Info) {
   if (
     b.version !== 1 ||
     b.chainId !== CHAIN ||
@@ -353,360 +337,1100 @@ async function prepare(
   await fn.staticCall(...args);
   return { method: methods[b.action], args };
 }
-const short = (h: string) => h.slice(0, 10) + "…" + h.slice(-6);
-// Fills the Account tab list (accounts) and the Keys tab list (keys and accounts).
-async function listAccounts(select?: string) {
-  const [items, keys] = await Promise.all([savedAccounts(), savedKeys()]);
-  const box = $("saved") as HTMLSelectElement;
-  box.replaceChildren(new Option(t("Select a saved account"), ""));
-  for (const item of items)
-    box.add(
-      new Option(item.backup.binding.kind + " · " + item.account, item.account),
-    );
-  const keyBox = $("savedKey") as HTMLSelectElement;
-  const previous = select ?? keyBox.value;
-  keyBox.replaceChildren();
-  const mark = (downloaded?: boolean) =>
-    downloaded === false ? " · " + t("not backed up") : "";
-  for (const k of keys)
-    keyBox.add(
-      new Option(
-        t("Key ") + short(k.publicKey) + mark(k.downloaded),
-        "key:" + k.publicKey,
-      ),
-    );
-  for (const a of items)
-    keyBox.add(
-      new Option(
-        a.backup.binding.kind + " · " + short(a.account) + mark(a.downloaded),
-        "account:" + a.account,
-      ),
-    );
-  if (!keyBox.options.length) keyBox.add(new Option(t("No saved keys"), ""));
-  const pending = [
-    ...keys
-      .filter((k) => k.downloaded === false)
-      .map((k) => "key:" + k.publicKey),
-    ...items
-      .filter((a) => a.downloaded === false)
-      .map((a) => "account:" + a.account),
-  ];
-  backupWarning(pending);
-  if ([...keyBox.options].some((o) => o.value === previous))
-    keyBox.value = previous;
-  return items;
+async function submitBundle(b: SignedBundle, a: Info) {
+  const { method, args } = await prepare(b, a);
+  await needGas();
+  return receipt(
+    await (a.c.connect(signer()) as Contract).getFunction(method)(...args),
+  );
 }
-function backupWarning(pending: string[]) {
-  for (const section of ["keys", "accounts"]) {
-    const intro = document.querySelector("#" + section + " .intro");
-    let box = document.getElementById(section + "Warn");
-    if (!pending.length || !intro) {
-      box?.remove();
+
+/* ───────────── Local records ───────────── */
+
+type Req = {
+  id: string;
+  recipient: string;
+  amount: string;
+  executeAfter: number;
+  expiresAt: number;
+};
+type Item = {
+  kind: "in" | "out" | "queued" | "executed" | "cancelled";
+  amount?: string;
+  who?: string;
+  tx: string;
+  block: number;
+  index: number;
+  time?: number;
+};
+const local = {
+  get<T>(key: string, fallback: T): T {
+    try {
+      return JSON.parse(localStorage.getItem(key) ?? "") as T;
+    } catch {
+      return fallback;
+    }
+  },
+  set(key: string, value: unknown) {
+    localStorage.setItem(key, JSON.stringify(value));
+  },
+};
+const reqKey = (a: string) => "requests:" + a.toLowerCase();
+const actKey = (a: string) => "activity:" + a.toLowerCase();
+const scanKey = (a: string) => "scanned:" + a.toLowerCase();
+
+const WINDOW = 999;
+const transferTopic = eventTopic("Transfer(address,address,uint256)");
+/** Scan new blocks for this account's events and incoming transfers. */
+async function scan(a: Info) {
+  const latest = await rpc.getBlockNumber();
+  const from = Math.max(
+    local.get<number>(scanKey(a.addr), latest - WINDOW * 8) + 1,
+    latest - WINDOW * 8,
+    0,
+  );
+  const ranges: [number, number][] = [];
+  for (let s = from; s <= latest; s += WINDOW + 1)
+    ranges.push([s, Math.min(s + WINDOW, latest)]);
+  const logs = (
+    await Promise.all(
+      ranges.flatMap(([fromBlock, toBlock]) => [
+        rpc.getLogs({ fromBlock, toBlock, address: a.addr }),
+        rpc.getLogs({
+          fromBlock,
+          toBlock,
+          address: "0xfffffffffffffffffffffffffffffffffffffffe",
+          topics: [transferTopic, null, zeroPadValue(a.addr, 32)],
+        }),
+      ]),
+    )
+  ).flat();
+  const items = local.get<Item[]>(actKey(a.addr), []);
+  const reqs = local.get<Req[]>(reqKey(a.addr), []);
+  for (const l of logs) {
+    if (items.some((i) => i.tx === l.transactionHash && i.index === l.index))
+      continue;
+    const base = {
+      tx: l.transactionHash,
+      block: l.blockNumber,
+      index: l.index,
+    };
+    if (l.address.toLowerCase() !== a.addr.toLowerCase()) {
+      items.push({
+        ...base,
+        kind: "in",
+        amount: BigInt(l.data).toString(),
+        who: getAddress("0x" + l.topics[1].slice(26)),
+      });
       continue;
     }
-    if (!box) {
-      box = document.createElement("div");
-      box.id = section + "Warn";
-      box.className = "warn";
-      box.setAttribute("role", "alert");
-      intro.after(box);
-    }
-    const text = document.createElement("p");
-    text.textContent = t(
-      "You have keys that are not backed up. If browser data is cleared, they cannot be recovered.",
+    const e = a.c.interface.parseLog(l);
+    if (!e) continue;
+    if (e.name === "NativeTransferred")
+      items.push({
+        ...base,
+        kind: "out",
+        amount: e.args.amount.toString(),
+        who: e.args.recipient,
+      });
+    else if (e.name === "WithdrawalQueued") {
+      items.push({
+        ...base,
+        kind: "queued",
+        amount: e.args.amount.toString(),
+        who: e.args.recipient,
+      });
+      if (!reqs.some((r) => r.id === e.args.requestId))
+        reqs.push({
+          id: e.args.requestId,
+          recipient: e.args.recipient,
+          amount: e.args.amount.toString(),
+          executeAfter: Number(e.args.executeAfter),
+          expiresAt: Number(e.args.expiresAt),
+        });
+    } else if (e.name === "WithdrawalExecuted")
+      items.push({
+        ...base,
+        kind: "executed",
+        amount: e.args.amount.toString(),
+        who: e.args.recipient,
+      });
+    else if (e.name === "WithdrawalCancelled")
+      items.push({ ...base, kind: "cancelled" });
+  }
+  const missing = [
+    ...new Set(items.filter((i) => !i.time).map((i) => i.block)),
+  ].slice(0, 20);
+  const blocks = await Promise.all(missing.map((n) => rpc.getBlock(n)));
+  for (const b of blocks)
+    for (const i of items) if (b && i.block === b.number) i.time = b.timestamp;
+  items.sort((x, y) => y.block - x.block || y.index - x.index);
+  local.set(actKey(a.addr), items.slice(0, 100));
+  local.set(reqKey(a.addr), reqs);
+  local.set(scanKey(a.addr), latest);
+}
+/** Keep only requests that are still queued on chain. */
+async function liveRequests(a: Info) {
+  const reqs = local.get<Req[]>(reqKey(a.addr), []);
+  const live = (
+    await Promise.all(
+      reqs.map(async (r) =>
+        (await a.c.requests(r.id)).amount > 0n ? r : null,
+      ),
+    )
+  ).filter(Boolean) as Req[];
+  local.set(reqKey(a.addr), live);
+  return live;
+}
+
+/* ───────────── Rendering ───────────── */
+
+const app = $("app");
+const WIZARD: Partial<Record<View, number>> = {
+  welcome: 1,
+  restore: 1,
+  fund: 2,
+  kind: 3,
+  creating: 3,
+  backup: 4,
+  done: 4,
+};
+function stepper(view: View) {
+  const n = WIZARD[view];
+  if (!n || state.newAccount) return "";
+  const names = [
+    L("Password", "비밀번호"),
+    L("Fees", "수수료"),
+    L("Account", "계정"),
+    L("Backup", "백업"),
+  ];
+  return `<ol class="stepper" data-step="${n}">${names
+    .map(
+      (name, i) =>
+        `<li class="${i + 1 < n ? "past" : i + 1 === n ? "now" : ""}"><span>${
+          i + 1 < n ? icon("check") : i + 1
+        }</span><em>${name}</em></li>`,
+    )
+    .join("")}<i class="stepper-bar"></i></ol>`;
+}
+const panel = (iconName: keyof typeof ICON, body: string, cls = "") =>
+  `<div class="panel ${cls}"><div class="panel-icon">${icon(iconName)}</div>${body}</div>`;
+
+async function savedEntries() {
+  const [accounts, keys] = await Promise.all([savedAccounts(), savedKeys()]);
+  return [
+    ...accounts.map((a) => ({
+      id: "account:" + a.account,
+      label: a.backup.binding.kind + " · " + short(a.account),
+      backup: a.backup,
+      downloaded: a.downloaded !== false,
+    })),
+    ...keys.map((k) => ({
+      id: "key:" + k.publicKey,
+      label:
+        L("Unfinished setup", "설정 중인 지갑") +
+        " · " +
+        short(k.backup.address),
+      backup: k.backup,
+      downloaded: k.downloaded !== false,
+    })),
+  ];
+}
+
+const views: Record<View, () => Promise<string> | string> = {
+  welcome: () =>
+    panel(
+      "key",
+      `<h1>${L("Create your wallet", "지갑 만들기")}</h1>
+      <p class="sub">${L(
+        "Choose a password. It encrypts your two signing keys, which never leave this browser unencrypted.",
+        "비밀번호를 정하세요. 두 서명 키를 이 비밀번호로 암호화하며, 키는 암호화되지 않은 채로 브라우저 밖에 나가지 않습니다.",
+      )}</p>
+      <form class="form" data-submit="create">
+        <label><span>${L("Password", "비밀번호")}</span><input type="password" id="pw1" autocomplete="new-password" minlength="12" required></label>
+        <div class="meter" id="meter" data-level="0"><i></i><i></i><i></i><i></i><em></em></div>
+        <label><span>${L("Confirm password", "비밀번호 확인")}</span><input type="password" id="pw2" autocomplete="new-password" required></label>
+        <button class="primary lg block" id="createWallet">${L("Create wallet", "지갑 만들기")}</button>
+      </form>
+      <button class="link" data-action="go" data-view="restore">${L("I have a backup file", "백업 파일이 있어요")}</button>`,
+    ),
+  restore: () =>
+    panel(
+      "upload",
+      `<h1>${L("Restore your wallet", "지갑 복원")}</h1>
+      <p class="sub">${L("Choose your backup file and enter its password.", "백업 파일을 고르고 비밀번호를 입력하세요.")}</p>
+      <form class="form" data-submit="restoreFile">
+        <label class="drop"><input type="file" id="restoreFile" accept=".json,application/json" required>${icon("file")}<b id="dropName">${L("Choose backup file", "백업 파일 선택")}</b><small>${L("or drop it here", "또는 여기로 끌어다 놓기")}</small></label>
+        <label><span>${L("Password", "비밀번호")}</span><input type="password" id="pwRestore" autocomplete="current-password" required></label>
+        <button class="primary lg block" id="restoreWallet">${L("Restore", "복원하기")}</button>
+      </form>
+      <button class="link" data-action="go" data-view="${"back"}">${L("Back", "돌아가기")}</button>`,
+    ),
+  unlock: async () => {
+    const entries = await savedEntries();
+    const options = entries
+      .map((e) => `<option value="${esc(e.id)}">${esc(e.label)}</option>`)
+      .join("");
+    return panel(
+      "lock",
+      `<h1>${L("Welcome back", "다시 오셨네요")}</h1>
+      <p class="sub">${L("Enter your password to open your wallet.", "비밀번호를 입력해 지갑을 여세요.")}</p>
+      <form class="form" data-submit="unlock">
+        ${
+          entries.length > 1
+            ? `<label><span>${L("Wallet", "지갑")}</span><select id="unlockWhich">${options}</select></label>`
+            : `<input type="hidden" id="unlockWhich" value="${esc(entries[0]?.id ?? "")}"><div class="chip-row"><span class="chip">${esc(entries[0]?.label ?? "")}</span></div>`
+        }
+        <label><span>${L("Password", "비밀번호")}</span><input type="password" id="pwUnlock" autocomplete="current-password" required autofocus></label>
+        <button class="primary lg block" id="unlockWallet">${L("Unlock", "열기")}</button>
+      </form>
+      <div class="links">
+        <button class="link" data-action="go" data-view="restore">${L("Restore from a file", "파일로 복원")}</button>
+        <button class="link" data-action="go" data-view="welcome">${L("Create a new wallet", "새 지갑 만들기")}</button>
+      </div>`,
     );
-    const button = document.createElement("button");
-    button.textContent = t("Download backup");
-    button.onclick = () => {
-      ($("savedKey") as HTMLSelectElement).value = pending[0];
-      $("downloadKey").click();
+  },
+  fund: () => {
+    const got = (state.gas ?? 0n) > 0n;
+    return panel(
+      "coin",
+      `<h1>${L("Add test USDC for fees", "수수료용 테스트 USDC 받기")}</h1>
+      <p class="sub">${L(
+        "Arc charges network fees in USDC. Send free test USDC to your fee address from the Circle faucet: choose Arc Testnet and paste this address.",
+        "Arc는 네트워크 수수료를 USDC로 받습니다. Circle faucet에서 Arc Testnet을 고르고 아래 주소를 붙여 넣어 무료 테스트 USDC를 받으세요.",
+      )}</p>
+      <div class="address-box">
+        <span class="mono" id="feeAddress">${state.me.address}</span>
+        <button class="icon copy" data-copy="${state.me.address}" aria-label="${L("Copy", "복사")}">${icon("copy")}${icon("check", "done")}</button>
+      </div>
+      <a class="button lg block" href="${FAUCET}" target="_blank" rel="noreferrer">${L("Open Circle faucet", "Circle faucet 열기")} ${icon("ext")}</a>
+      <div class="waiting ${got ? "ok" : ""}" id="fundStatus">
+        ${
+          got
+            ? `${icon("check", "pop")}<span>${L("Received", "받음")} <b>${usdc(state.gas, 2)} USDC</b></span>`
+            : `<span class="radar"><i></i></span><span>${L("Waiting for USDC to arrive…", "USDC가 도착하기를 기다리는 중…")}</span>`
+        }
+      </div>
+      <button class="primary lg block" data-action="go" data-view="kind" ${got ? "" : "disabled"}>${L("Continue", "계속")}</button>`,
+    );
+  },
+  kind: () =>
+    panel(
+      "shield",
+      `<h1>${state.newAccount ? L("New account", "새 계정") : L("Choose your account", "계정 종류 고르기")}</h1>
+      <p class="sub">${L("You can open more accounts later.", "나중에 계정을 더 만들 수 있습니다.")}</p>
+      <div class="choices" role="radiogroup">
+        <button type="button" class="choice" role="radio" aria-checked="${state.kind === "Wallet"}" data-action="kind" data-kind="Wallet">
+          <span class="choice-icon">${icon("bolt")}</span>
+          <b>Wallet</b>
+          <span>${L("Payments go out immediately.", "결제가 바로 나갑니다.")}</span>
+        </button>
+        <button type="button" class="choice" role="radio" aria-checked="${state.kind === "Vault"}" data-action="kind" data-kind="Vault">
+          <span class="choice-icon">${icon("clock")}</span>
+          <b>Vault</b>
+          <span>${L("Withdrawals wait for a delay. You can cancel in time.", "출금이 정해진 시간만큼 기다립니다. 그 사이에 취소할 수 있습니다.")}</span>
+        </button>
+      </div>
+      <div class="segment ${state.kind === "Vault" ? "" : "collapsed"}" role="radiogroup" aria-label="${L("Delay", "대기 시간")}">
+        ${["0", "3600", "86400"]
+          .map(
+            (d) =>
+              `<button type="button" role="radio" aria-checked="${state.delayChoice === d}" data-action="delay" data-delay="${d}">${delayLabel(d)}</button>`,
+          )
+          .join("")}
+      </div>
+      <button class="primary lg block" id="deploy" data-action="deploy">${L("Create account", "계정 만들기")}</button>
+      ${state.newAccount ? `<button class="link" data-action="cancelNew">${L("Cancel", "취소")}</button>` : ""}`,
+    ),
+  creating: () => {
+    const stages = [
+      L("Checking your post-quantum key on Arc", "Arc에서 양자내성 키 확인"),
+      L("Deploying your account", "계정 배포"),
+      L("Verifying the new account", "새 계정 검증"),
+    ];
+    return panel(
+      "spark",
+      `<h1>${L("Creating your account", "계정을 만드는 중")}</h1>
+      <p class="sub">${L("This takes a few seconds.", "몇 초 정도 걸립니다.")}</p>
+      <ol class="progress-list">${stages
+        .map(
+          (s, i) =>
+            `<li class="${i < state.stage ? "done" : i === state.stage ? "active" : ""}"><span class="dot">${icon("check")}</span>${s}</li>`,
+        )
+        .join("")}</ol>`,
+      "busy",
+    );
+  },
+  backup: () =>
+    panel(
+      "file",
+      `<h1>${L("Save your backup", "백업 저장하기")}</h1>
+      <p class="sub">${L(
+        "This file holds both keys, encrypted with your password. If this browser's data is cleared, it is the only way back in.",
+        "이 파일에는 비밀번호로 암호화된 두 키가 들어 있습니다. 브라우저 데이터가 지워지면 이 파일이 유일한 복구 수단입니다.",
+      )}</p>
+      <ul class="checklist">
+        <li>${icon("check")}${L("Keep it somewhere other than this computer.", "이 컴퓨터가 아닌 다른 곳에도 보관하세요.")}</li>
+        <li>${icon("check")}${L("The file is useless without your password.", "비밀번호 없이는 파일만으로 열 수 없습니다.")}</li>
+      </ul>
+      <button class="primary lg block" data-action="saveBackup">${icon("file")} ${L("Download backup file", "백업 파일 다운로드")}</button>
+      <button class="link" data-action="skipBackup">${L("Later", "나중에")}</button>`,
+    ),
+  done: () =>
+    panel(
+      "check",
+      `<div class="confetti" aria-hidden="true">${"<i></i>".repeat(18)}</div>
+      <h1>${L("Your wallet is ready", "지갑이 준비됐습니다")}</h1>
+      <p class="sub">${L("Add USDC to your account and start paying with two signatures.", "계정에 USDC를 넣고 서명 두 개로 결제를 시작하세요.")}</p>
+      <button class="primary lg block" data-action="toDashboard">${L("Go to wallet", "지갑으로 가기")}</button>`,
+      "success",
+    ),
+  dashboard: () => dashboard(),
+};
+
+async function dashboard() {
+  const a = state.info;
+  const b = state.backup.binding;
+  const accounts = await savedAccounts();
+  const saved = accounts.find((x) => x.account === b.account);
+  const switcher =
+    accounts.length > 1
+      ? `<select id="switchAccount" class="switch" aria-label="${L("Account", "계정")}">${accounts
+          .map(
+            (x) =>
+              `<option value="${x.account}" ${x.account === b.account ? "selected" : ""}>${x.backup.binding.kind} · ${short(x.account)}</option>`,
+          )
+          .join("")}</select>`
+      : "";
+  const kindLabel = a?.isVault
+    ? `Vault · ${delayLabel(state.delay ?? 0n)}`
+    : "Wallet";
+  return `<div class="dash">
+    ${
+      saved && saved.downloaded === false
+        ? `<div class="warn" role="alert">${icon("file")}<p>${L(
+            "This account is not backed up. If browser data is cleared, it cannot be recovered.",
+            "이 계정은 아직 백업하지 않았습니다. 브라우저 데이터가 지워지면 복구할 수 없습니다.",
+          )}</p><button data-action="saveBackup">${L("Download backup", "백업 다운로드")}</button></div>`
+        : ""
+    }
+    <div class="balance-card">
+      <div class="balance-top">
+        <span class="badge">${a?.isVault ? icon("clock") : icon("bolt")}${kindLabel}</span>
+        ${switcher}
+        <button class="icon ghost-icon" data-action="newAccount" title="${L("New account", "새 계정")}" aria-label="${L("New account", "새 계정")}">${icon("plus")}</button>
+      </div>
+      <span class="balance-label">${L("Account balance", "계정 잔고")}</span>
+      <div class="balance-big"><b id="balanceValue" data-value="${a ? formatEther(a.balance) : "0"}" data-final="${a ? usdc(a.balance) : "—"}">${a ? usdc(a.balance) : "—"}</b><small>USDC</small></div>
+      <button class="addr" data-copy="${b.account}">${short(b.account)} ${icon("copy")}${icon("check", "done")}</button>
+      <div class="quick">
+        <button class="qa" data-action="sendSheet"><span>${icon("send")}</span>${L("Send", "보내기")}</button>
+        <button class="qa" data-action="receiveSheet"><span>${icon("receive")}</span>${L("Receive", "받기")}</button>
+        <button class="qa" data-action="topupSheet"><span>${icon("plus")}</span>${L("Add funds", "충전")}</button>
+      </div>
+    </div>
+    <div class="dash-grid">
+      <div class="card fee">
+        <div class="row"><h2>${L("Fee balance", "수수료 잔고")}</h2><a class="mini" href="${FAUCET}" target="_blank" rel="noreferrer">${L("Get test USDC", "테스트 USDC 받기")} ${icon("ext")}</a></div>
+        <b class="fee-value" id="gasValue">${state.gas != null ? usdc(state.gas, 4) : "—"} <small>USDC</small></b>
+        <p>${L("Pays network fees for your payments. Fee address:", "결제 수수료를 냅니다. 수수료 주소:")}</p>
+        <button class="addr small" data-copy="${state.me.address}">${short(state.me.address)} ${icon("copy")}${icon("check", "done")}</button>
+      </div>
+      <div class="card" id="requestsCard" ${a?.isVault ? "" : "hidden"}>
+        <h2>${L("Pending withdrawals", "대기 중인 출금")}</h2>
+        <ul class="requests" id="requests"><li class="skeleton"></li></ul>
+      </div>
+      <div class="card security">
+        <h2>${L("Security", "보안")}</h2>
+        <ul class="sec-list">
+          <li>${icon("shield")}<span>${L("ECDSA + SLH-DSA signatures", "ECDSA + SLH-DSA 이중 서명")}</span></li>
+          <li>${icon("lock")}<span>${L("Locks after 5 minutes idle", "5분 동안 쓰지 않으면 잠김")}</span></li>
+        </ul>
+        <div class="actions">
+          <button data-action="saveBackup">${L("Download backup", "백업 다운로드")}</button>
+          <button class="ghost" data-action="lock">${L("Lock", "잠그기")}</button>
+        </div>
+      </div>
+    </div>
+    <div class="card activity">
+      <div class="row"><h2>${L("Activity", "활동")}</h2><a class="mini" href="${EXPLORER}/address/${b.account}" target="_blank" rel="noreferrer">${L("Explorer", "탐색기")} ${icon("ext")}</a></div>
+      <ul class="feed" id="feed"><li class="skeleton"></li><li class="skeleton"></li><li class="skeleton"></li></ul>
+    </div>
+  </div>`;
+}
+
+let rendering = Promise.resolve();
+function render() {
+  rendering = rendering.then(async () => {
+    const view = state.view;
+    const html = (stepper(view) || "") + (await views[view]());
+    const changed = state.shown !== view;
+    app.innerHTML = `<div class="view ${changed && !reduceMotion.matches ? "enter" : ""}" data-view="${view}">${html}</div>`;
+    state.shown = view;
+    $("lockBtn").hidden = !state.me;
+    afterRender(view);
+  });
+  return rendering;
+}
+function afterRender(view: View) {
+  const step = app.querySelector<HTMLElement>(".stepper");
+  if (step)
+    requestAnimationFrame(() =>
+      step.style.setProperty(
+        "--p",
+        String((Number(step.dataset.step) - 1) / 3),
+      ),
+    );
+  if (view === "welcome") {
+    const pw = input("pw1");
+    pw.oninput = () => {
+      const v = pw.value;
+      const level =
+        v.length === 0
+          ? 0
+          : v.length < 12
+            ? 1
+            : Math.min(
+                4,
+                2 + Number(/[^a-zA-Z]/.test(v)) + Number(v.length >= 16),
+              );
+      const meter = $("meter");
+      meter.dataset.level = String(level);
+      meter.querySelector("em").textContent = [
+        "",
+        L("Too short", "너무 짧음"),
+        L("Okay", "보통"),
+        L("Good", "좋음"),
+        L("Strong", "강함"),
+      ][level];
     };
-    box.replaceChildren(text, button);
+    pw.focus();
+  }
+  if (view === "restore") {
+    const f = input("restoreFile");
+    f.onchange = () => {
+      $("dropName").textContent = f.files[0]?.name ?? "";
+      f.closest(".drop").classList.toggle("has", !!f.files[0]);
+    };
+  }
+  if (view === "unlock") input("pwUnlock").focus();
+  if (view === "done") burst();
+  if (view === "dashboard") {
+    const sw = document.getElementById("switchAccount") as HTMLSelectElement;
+    if (sw) sw.onchange = () => switchAccount(sw.value);
+    countUp($("balanceValue"));
+    loadFeed();
   }
 }
-listAccounts().catch(() => {});
-async function selectedBackup() {
-  const [kind, id] = ($("savedKey") as HTMLSelectElement).value.split(":");
-  const backup =
-    kind === "key"
-      ? (await savedKeys()).find((k) => k.publicKey === id)?.backup
-      : (await savedAccounts()).find((a) => a.account === id)?.backup;
-  if (!backup) throw Error("Select a saved key first");
-  return { kind: kind as "key" | "account", id, backup };
+function countUp(el: HTMLElement, from = 0) {
+  const to = Number(el.dataset.value);
+  if (!isFinite(to) || reduceMotion.matches || to === from) return;
+  const start = performance.now(),
+    dur = 900;
+  const decimals = el.textContent.split(".")[1]?.length ?? 2;
+  const tick = (now: number) => {
+    const p = Math.min(1, (now - start) / dur),
+      e = 1 - Math.pow(1 - p, 3);
+    el.textContent = (from + (to - from) * e).toLocaleString("en-US", {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    });
+    if (p < 1) requestAnimationFrame(tick);
+    else if (el.dataset.final) el.textContent = el.dataset.final;
+  };
+  requestAnimationFrame(tick);
 }
-$("saved").onchange = () => {
-  $("address").value = $("saved").value;
-};
-async function unlock(backup: Backup, fromFile = false) {
+function burst() {
+  if (reduceMotion.matches) return;
+  app.querySelectorAll<HTMLElement>(".confetti i").forEach((i, n) => {
+    const angle = (n / 18) * Math.PI * 2;
+    i.style.setProperty(
+      "--x",
+      Math.cos(angle) * (80 + Math.random() * 60) + "px",
+    );
+    i.style.setProperty(
+      "--y",
+      Math.sin(angle) * (60 + Math.random() * 50) - 30 + "px",
+    );
+    i.style.setProperty("--r", Math.random() * 360 + "deg");
+    i.style.setProperty("--d", Math.random() * 0.15 + "s");
+  });
+}
+
+/** Pick the right screen for the current state. */
+async function decide(prefer?: View) {
+  if (!state.me) {
+    const any = (await savedEntries()).length > 0;
+    state.view =
+      prefer === "restore" || prefer === "welcome"
+        ? prefer
+        : any
+          ? "unlock"
+          : state.view === "restore"
+            ? "restore"
+            : "welcome";
+  } else if (!state.backup.binding || state.newAccount) {
+    if (prefer) state.view = prefer;
+    else if (!["kind", "creating"].includes(state.view)) {
+      state.gas = await rpc.getBalance(state.me.address).catch(() => 0n);
+      state.view = state.gas > 0n || state.newAccount ? "kind" : "fund";
+    }
+  } else state.view = prefer ?? "dashboard";
+  if (state.view === "dashboard") await refreshAccount().catch(() => {});
+  await render();
+}
+async function refreshAccount() {
+  const b = state.backup.binding;
+  const [info, gas] = await Promise.all([
+    account(b.account),
+    rpc.getBalance(state.me.address),
+  ]);
+  state.info = info;
+  state.gas = gas;
+  if (info.isVault && state.delay == null)
+    state.delay = await info.c.withdrawalDelay();
+}
+
+/* ───────────── Dashboard live data ───────────── */
+
+async function loadFeed() {
+  const a = state.info;
+  if (!a) return;
   try {
-    pub = await work("restore", { password: $("password").value, backup });
+    await scan(a);
+  } catch {
+    /* keep what we have */
+  }
+  if (state.view !== "dashboard" || state.info !== a) return;
+  const items = local.get<Item[]>(actKey(a.addr), []);
+  const feed = document.getElementById("feed");
+  if (feed) {
+    const label = (i: Item) =>
+      ({
+        in: L("Received", "받음"),
+        out: L("Sent", "보냄"),
+        queued: L("Withdrawal requested", "출금 요청"),
+        executed: L("Withdrawal sent", "출금 완료"),
+        cancelled: L("Withdrawal cancelled", "출금 취소"),
+      })[i.kind];
+    feed.innerHTML = items.length
+      ? items
+          .slice(0, 30)
+          .map(
+            (
+              i,
+              n,
+            ) => `<li class="feed-item k-${i.kind}" data-n="${Math.min(n, 10)}">
+          <span class="feed-icon">${icon(i.kind === "in" ? "in" : i.kind === "cancelled" ? "x" : i.kind === "queued" ? "clock" : "out")}</span>
+          <span class="feed-main"><b>${label(i)}</b><small>${i.who ? short(i.who) + " · " : ""}${ago(i.time)}</small></span>
+          ${i.amount ? `<span class="feed-amt">${i.kind === "in" ? "+" : i.kind === "queued" ? "" : "−"}${usdc(BigInt(i.amount))}</span>` : ""}
+          <a class="feed-link" href="${EXPLORER}/tx/${i.tx}" target="_blank" rel="noreferrer" aria-label="${L("View transaction", "거래 보기")}">${icon("ext")}</a>
+        </li>`,
+          )
+          .join("")
+      : `<li class="empty">${icon("spark")}<span>${L("No activity yet. Add funds to get started.", "아직 활동이 없습니다. 충전해서 시작하세요.")}</span></li>`;
+  }
+  if (a.isVault) await renderRequests(a);
+}
+async function renderRequests(a: Info) {
+  const list = document.getElementById("requests");
+  if (!list) return;
+  const reqs = await liveRequests(a).catch(() =>
+    local.get<Req[]>(reqKey(a.addr), []),
+  );
+  if (!document.body.contains(list)) return;
+  list.innerHTML = reqs.length
+    ? reqs
+        .map(
+          (
+            r,
+          ) => `<li class="req" data-id="${r.id}" data-after="${r.executeAfter}" data-expires="${r.expiresAt}">
+        <div class="req-main"><b>${usdc(BigInt(r.amount))} USDC</b><small>→ ${short(r.recipient)}</small></div>
+        <div class="req-time"><span class="ring"><i></i></span><em></em></div>
+        <div class="req-actions">
+          <button class="primary sm" data-action="executeReq" data-id="${r.id}">${L("Send now", "지금 보내기")}</button>
+          <button class="ghost sm" data-action="cancelReq" data-id="${r.id}">${L("Cancel", "취소")}</button>
+        </div>
+      </li>`,
+        )
+        .join("")
+    : `<li class="empty">${icon("check")}<span>${L("Nothing waiting.", "대기 중인 출금이 없습니다.")}</span></li>`;
+  tickRequests();
+}
+function tickRequests() {
+  const now = Date.now() / 1000;
+  document.querySelectorAll<HTMLElement>(".req").forEach((el) => {
+    const after = Number(el.dataset.after),
+      expires = Number(el.dataset.expires);
+    const ready = now >= after && now <= expires;
+    const expired = now > expires;
+    el.classList.toggle("ready", ready);
+    el.classList.toggle("expired", expired);
+    el.querySelector("em").textContent = expired
+      ? L("Expired", "만료됨")
+      : ready
+        ? L("Ready to send", "보낼 수 있음")
+        : L("Ready in ", "남은 시간 ") + duration(after - now);
+    const total = Math.max(1, Number(state.delay ?? 1n));
+    el.style.setProperty(
+      "--p",
+      String(ready ? 1 : Math.max(0, 1 - (after - now) / total)),
+    );
+    const exec = el.querySelector<HTMLButtonElement>(
+      '[data-action="executeReq"]',
+    );
+    exec.disabled = !ready;
+  });
+}
+setInterval(tickRequests, 1000);
+setInterval(async () => {
+  if (document.hidden || !state.me) return;
+  try {
+    if (state.view === "fund") {
+      const gas = await rpc.getBalance(state.me.address);
+      if (gas > 0n && (state.gas ?? 0n) === 0n) {
+        state.gas = gas;
+        await render();
+        setTimeout(() => {
+          if (state.view === "fund") go("kind");
+        }, 1400);
+      }
+    } else if (state.view === "dashboard" && state.info) {
+      const before = state.info.balance;
+      await refreshAccount();
+      const el = document.getElementById("balanceValue");
+      if (el && state.info.balance !== before) {
+        el.dataset.value = formatEther(state.info.balance);
+        el.dataset.final = usdc(state.info.balance);
+        countUp(el, Number(formatEther(before)));
+        el.closest(".balance-card")?.classList.add("flash");
+        setTimeout(
+          () => el.closest(".balance-card")?.classList.remove("flash"),
+          900,
+        );
+      }
+      const g = document.getElementById("gasValue");
+      if (g) g.innerHTML = `${usdc(state.gas, 4)} <small>USDC</small>`;
+      loadFeed();
+    }
+  } catch {
+    /* network hiccup: try again next tick */
+  }
+}, 4000);
+
+/* ───────────── Sheets ───────────── */
+
+const sheet = $("sheet");
+function openSheet(title: string, body: string) {
+  $("sheetTitle").textContent = title;
+  $("sheetBody").innerHTML = body;
+  sheet.hidden = false;
+  requestAnimationFrame(() => sheet.classList.add("open"));
+  sheet.querySelector<HTMLElement>("input, button.primary")?.focus();
+}
+function closeSheet() {
+  if (sheet.hidden) return;
+  sheet.classList.remove("open");
+  setTimeout(() => (sheet.hidden = true), reduceMotion.matches ? 0 : 220);
+}
+sheet.addEventListener("click", (e) => {
+  if ((e.target as Element).closest("[data-close]")) closeSheet();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeSheet();
+});
+function sendForm() {
+  const a = state.info;
+  return `<form class="form" data-submit="review">
+    <label><span>${L("To", "받는 주소")}</span><input id="sendTo" class="mono" placeholder="0x…" autocomplete="off" required></label>
+    <label><span>${L("Amount", "금액")}</span><div class="amount"><input id="sendAmount" class="mono" inputmode="decimal" placeholder="0.00" required><span>USDC</span><button type="button" class="mini-btn" data-action="max">${L("Max", "전액")}</button></div></label>
+    <p class="hint">${L("Available", "보낼 수 있는 금액")}: ${usdc(a.balance, 6)} USDC</p>
+    ${a.isVault ? `<p class="note">${icon("clock")}${L("Vault: the payment waits ", "Vault: 결제가 ")}${delayLabel(state.delay ?? 0n)}${L(" before it can be sent. You can cancel until then.", " 동안 대기한 뒤 보낼 수 있습니다. 그 전에 취소할 수 있습니다.")}</p>` : ""}
+    <button class="primary lg block">${L("Review", "확인")}</button>
+  </form>`;
+}
+function readAmount(id: string) {
+  const v = input(id).value.trim();
+  if (!v) throw Error("Enter an amount.");
+  const wei = parseEther(v);
+  if (wei <= 0n) throw Error("Enter an amount.");
+  return wei;
+}
+let draft: { to: string; amount: bigint } | undefined;
+
+/* ───────────── Actions ───────────── */
+
+function go(view: View | "back") {
+  if (view === "back") {
+    state.view = "welcome";
+    return decide();
+  }
+  return decide(view);
+}
+async function unlockWith(backup: Backup) {
+  const pwField =
+    document.getElementById("pwUnlock") ?? document.getElementById("pwRestore");
+  const password = (pwField as HTMLInputElement)?.value ?? "";
+  try {
+    const me = await work("restore", { password, backup });
     if (backup.binding) {
       const b = backup.binding;
       if (b.chainId !== CHAIN) throw Error("Wrong backup network");
-      $("address").value = b.account;
-      const a = await account();
+      const a = await account(b.account);
       if (
-        a.key !== pub ||
-        a.owner !== b.owner ||
+        a.key !== me.publicKey ||
+        a.owner !== me.address ||
+        b.owner !== me.address ||
         (a.isVault ? "Vault" : "Wallet") !== b.kind
       )
         throw Error("Account binding mismatch");
-      if (fromFile) await storeAccount(backup, true);
-    } else if (fromFile) await storeKey(backup, true);
-    if (fromFile) await listAccounts();
-    $("fingerprint").textContent = t("PQ key: ") + pub;
-    return "Unlocked for five minutes.";
+    }
+    state.me = me;
+    state.backup = backup;
+    state.delay = undefined;
   } catch (e) {
     await work("lock");
-    pub = undefined;
-    $("fingerprint").textContent = "";
     throw e;
   } finally {
-    $("password").value = "";
+    if (pwField) (pwField as HTMLInputElement).value = "";
   }
 }
-let historyCursor;
-async function historyPage(older) {
-  const a = await account();
-  const end =
-    older && historyCursor?.addr === a.addr
-      ? historyCursor.next
-      : await rpc.getBlockNumber();
-  if (end < 0) return "Beginning of chain reached.";
-  const start = Math.max(0, end - 999);
-  const range = { fromBlock: start, toBlock: end };
-  const [events, deposits] = await Promise.all([
-    rpc.getLogs({ ...range, address: a.addr }),
-    rpc.getLogs({
-      ...range,
-      address: "0xfffffffffffffffffffffffffffffffffffffffe",
-      topics: [
-        eventTopic("Transfer(address,address,uint256)"),
-        null,
-        zeroPadValue(a.addr, 32),
-      ],
-    }),
-  ]);
-  const items = [...events, ...deposits].sort(
-    (a, b) => b.blockNumber - a.blockNumber || b.index - a.index,
-  );
-  const entries = items.map((l) => {
-    if (l.address.toLowerCase() !== a.addr.toLowerCase())
-      return (
-        t("Deposit · ") +
-        formatEther(BigInt(l.data)) +
-        " USDC · " +
-        l.transactionHash
-      );
-    const e = a.c.interface.parseLog(l);
-    return (
-      e.name +
-      " · block " +
-      l.blockNumber +
-      " · " +
-      l.transactionHash +
-      " · " +
-      String(e.args[0])
-    );
-  });
-  const rangeText = t("Blocks ") + start + "–" + end;
-  const line = rangeText + "\n" + (entries.join("\n") || t("No events"));
-  $("history").textContent =
-    older && historyCursor?.addr === a.addr
-      ? $("history").textContent + "\n" + line
-      : line;
-  historyCursor = { addr: a.addr, next: start - 1 };
-  return rangeText;
-}
-const actions = {
-  unlockSaved: async () => unlock((await selectedBackup()).backup),
-  downloadKey: async () => {
-    const { kind, id, backup } = await selectedBackup();
-    download(
-      kind === "key"
-        ? "arc-encrypted-key.json"
-        : "arc-account-encrypted-key.json",
-      backup,
-    );
-    await markDownloaded(kind, id);
-    await listAccounts();
-    return "Backup downloaded. Keep the file and password safe.";
-  },
-
-  activity: () => historyPage(false),
-  older: () => historyPage(true),
-  connect: async () => {
-    const s = await signer();
-    return ($("payer").textContent =
-      t("Gas wallet: ") + (await s.getAddress()));
-  },
-  generate: async () => {
-    const backup = await work("create", { password: $("password").value });
-    pub = undefined;
-    $("password").value = "";
-    await storeKey(backup);
-    await listAccounts("key:" + backup.publicKey);
-    return "Key saved in this browser. Download a backup now: clearing site data or switching browsers loses it.";
-  },
-  restore: async () => unlock(await file("backup", 4096), true),
-  lock: async () => {
+async function switchAccount(addr: string) {
+  const target = (await savedAccounts()).find((x) => x.account === addr);
+  if (!target) return;
+  // Accounts made from the same keys share one unlock; others need the password.
+  if (
+    target.backup.publicKey === state.me?.publicKey &&
+    target.backup.address === state.me?.address
+  ) {
+    state.backup = target.backup;
+    state.info = undefined;
+    state.delay = undefined;
+    await decide("dashboard");
+  } else {
     await work("lock");
-    pub = undefined;
-    $("fingerprint").textContent = "";
-    return "Locked.";
+    lockState();
+    const sel = document.getElementById("unlockWhich") as HTMLSelectElement;
+    if (sel) sel.value = "account:" + addr;
+  }
+}
+function downloadBackup(backup: Backup) {
+  const name = backup.binding
+    ? `arc-pq-safe-${backup.binding.kind.toLowerCase()}-${backup.binding.account.slice(2, 8).toLowerCase()}.json`
+    : `arc-pq-safe-key-${backup.address.slice(2, 8).toLowerCase()}.json`;
+  download(name, backup);
+}
+function download(name: string, obj: unknown) {
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" }),
+  );
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function readFile(el: HTMLInputElement, max: number) {
+  const f = el.files?.[0];
+  if (!f || f.size > max) throw Error("Choose a valid file.");
+  try {
+    return JSON.parse(await f.text());
+  } catch {
+    throw Error("Choose a valid file.");
+  }
+}
+
+const appActions: Record<
+  string,
+  (el: HTMLElement) => Promise<string | void> | string | void
+> = {
+  go: (el) => go(el.dataset.view as View),
+  create: async () => {
+    const p1 = input("pw1").value,
+      p2 = input("pw2").value;
+    if (p1.length < 12) throw Error("Use at least 12 characters.");
+    if (p1 !== p2) throw Error("Passwords do not match.");
+    const backup = await work("create", { password: p1 });
+    await storeKey(backup);
+    state.me = { publicKey: backup.publicKey, address: backup.address };
+    state.backup = backup;
+    state.gas = 0n;
+    await refreshSaved();
+    await decide("fund");
   },
-  inspect: async () => {
-    const a = await account();
-    $("balance").textContent = formatEther(a.balance) + " USDC";
-    $("policy").textContent = a.isVault
-      ? t("Vault · Timelocked withdrawal")
-      : t("Wallet · Immediate transfer");
-    $("authorization").textContent = "ECDSA + SLH-DSA";
-    return ($("overview").textContent = [
-      a.isVault ? "Quantum Vault" : "Quantum Wallet",
-      formatEther(a.balance) + " USDC",
-      t("Nonce ") + a.nonce,
-      "ECDSA " + a.owner,
-      "PQ " + a.key,
-      ...(a.isVault ? [delayText(await a.c.withdrawalDelay())] : []),
-    ].join("\n"));
+  restoreFile: async () => {
+    const backup = (await readFile(input("restoreFile"), 8192)) as Backup;
+    await unlockWith(backup);
+    if (backup.binding) await storeAccount(backup, true);
+    else await storeKey(backup, true);
+    await refreshSaved();
+    await decide();
+    return "Restored and unlocked.";
+  },
+  unlock: async () => {
+    const id = input("unlockWhich").value;
+    const entry = (await savedEntries()).find((e) => e.id === id);
+    if (!entry) throw Error("Select a saved backup first");
+    await unlockWith(entry.backup);
+    await decide();
+    return "Unlocked.";
+  },
+  kind: (el) => {
+    state.kind = el.dataset.kind as "Wallet" | "Vault";
+    app
+      .querySelectorAll(".choice")
+      .forEach((c) => c.setAttribute("aria-checked", String(c === el)));
+    app
+      .querySelector(".segment")
+      .classList.toggle("collapsed", state.kind !== "Vault");
+  },
+  delay: (el) => {
+    state.delayChoice = el.dataset.delay;
+    app
+      .querySelectorAll(".segment button")
+      .forEach((c) => c.setAttribute("aria-checked", String(c === el)));
   },
   deploy: async () => {
-    const s = await signer(),
-      owner = await s.getAddress(),
-      isVault = $("kind").value === "Vault",
-      key = pub;
-    await probe();
-    const artifact = isVault ? vault : wallet;
-    const delay = isVault ? BigInt($("delay").value) : 0n;
-    let r;
-    const factoryAddress = getAddress(
-      import.meta.env.VITE_FACTORY_ADDRESS ||
-        "0xf8d98E42A10ce9436F3fa5b05d67BE522910Df27",
-    );
-    const factoryCode = await rpc.getCode(factoryAddress);
-    if (factoryCode !== "0x" || import.meta.env.VITE_FACTORY_ADDRESS) {
-      if (keccak256(factoryCode) !== factoryArtifact.runtimeHash)
-        throw Error("Factory runtime mismatch");
-      const factory = new Contract(factoryAddress, factoryArtifact.abi, s);
-      r = await receipt(await factory.create(owner, key, isVault, delay));
-      const ev = r.logs
-        .filter((l) => l.address.toLowerCase() === factoryAddress.toLowerCase())
-        .map((l) => factory.interface.parseLog(l))
-        .find((l) => l?.name === "AccountCreated");
-      if (!ev) throw Error("Missing creation event");
-      $("address").value = ev.args.account;
-    } else {
-      const c = await new ContractFactory(
-        artifact.abi,
-        artifact.bytecode,
-        s,
-      ).deploy(owner, key, ...(isVault ? [delay] : []));
-      r = await receipt(c.deploymentTransaction());
-      $("address").value = await c.getAddress();
-    }
-    const a = await account();
-    if (
-      a.key !== key ||
-      a.owner !== owner ||
-      a.isVault !== isVault ||
-      (isVault && (await a.c.withdrawalDelay()) !== delay)
-    )
-      throw Error("Deployment metadata mismatch");
-    const backup = await work("bind", {
-      binding: {
-        chainId: CHAIN,
-        account: a.addr,
-        owner: a.owner,
-        kind: a.isVault ? "Vault" : "Wallet",
-      },
-    });
-    await storeAccount(backup);
-    await listAccounts("account:" + a.addr);
-    location.hash = "/accounts";
-    await actions.inspect();
-    return (
-      "Deployed " +
-      a.addr +
-      " · " +
-      r.hash +
-      "\n" +
-      t("Account backup saved in this browser. Download it from Keys.")
-    );
-  },
-  deposit: async () => {
-    const a = await account(),
-      s = await signer();
-    return (
-      "Deposit confirmed " +
-      (
-        await receipt(
-          await s.sendTransaction({
-            to: a.addr,
-            value: parseEther($("amount").value),
-          }),
-        )
-      ).hash
-    );
-  },
-  sign: () => sign(),
-  cancel: () => sign(true),
-  submit: async () => {
-    const b = await file("bundle", 32768),
-      a = await account();
-    const { method, args } = await prepare(b, a);
-    if (
-      !confirm(
-        [
-          b.action,
-          t("Account ") + a.addr,
-          ...Object.entries(b.value).map(([k, v]) =>
-            k === "amount" ? formatEther(String(v)) + " USDC" : k + " " + v,
-          ),
-        ].join("\n"),
+    await needGas();
+    const s = signer(),
+      owner = state.me.address,
+      key = state.me.publicKey,
+      isVault = state.kind === "Vault",
+      delay = isVault ? BigInt(state.delayChoice) : 0n;
+    const stage = async (n: number) => {
+      state.stage = n;
+      await render();
+    };
+    state.view = "creating";
+    await stage(0);
+    try {
+      await probe();
+      await stage(1);
+      let r, addr: string;
+      const factoryAddress = getAddress(
+        import.meta.env.VITE_FACTORY_ADDRESS ||
+          "0xf8d98E42A10ce9436F3fa5b05d67BE522910Df27",
+      );
+      const factoryCode = await rpc.getCode(factoryAddress);
+      if (factoryCode !== "0x" || import.meta.env.VITE_FACTORY_ADDRESS) {
+        if (keccak256(factoryCode) !== factoryArtifact.runtimeHash)
+          throw Error("Factory runtime mismatch");
+        const factory = new Contract(factoryAddress, factoryArtifact.abi, s);
+        r = await receipt(await factory.create(owner, key, isVault, delay));
+        const ev = r.logs
+          .filter(
+            (l) => l.address.toLowerCase() === factoryAddress.toLowerCase(),
+          )
+          .map((l) => factory.interface.parseLog(l))
+          .find((l) => l?.name === "AccountCreated");
+        if (!ev) throw Error("Missing creation event");
+        addr = ev.args.account;
+      } else {
+        const artifact = isVault ? vault : wallet;
+        const c = await new ContractFactory(
+          artifact.abi,
+          artifact.bytecode,
+          s,
+        ).deploy(owner, key, ...(isVault ? [delay] : []));
+        r = await receipt(c.deploymentTransaction());
+        addr = await c.getAddress();
+      }
+      await stage(2);
+      const a = await account(addr);
+      if (
+        a.key !== key ||
+        a.owner !== owner ||
+        a.isVault !== isVault ||
+        (isVault && (await a.c.withdrawalDelay()) !== delay)
       )
-    )
-      return "Submission cancelled.";
-    const c = a.c.connect(await signer());
-    return (
-      "Confirmed " + (await receipt(await c.getFunction(method)(...args))).hash
+        throw Error("Deployment metadata mismatch");
+      const backup = await work("bind", {
+        binding: {
+          chainId: CHAIN,
+          account: a.addr,
+          owner,
+          kind: isVault ? "Vault" : "Wallet",
+        },
+      });
+      await storeAccount(backup);
+      await removeKey(backup.publicKey);
+      state.backup = backup;
+      state.info = a;
+      state.delay = isVault ? delay : undefined;
+      local.set(scanKey(a.addr), r.blockNumber - 1);
+      await refreshSaved();
+      await stage(3);
+      await new Promise((ok) => setTimeout(ok, 500));
+      const wasNew = state.newAccount;
+      state.newAccount = false;
+      state.view = wasNew ? "dashboard" : "backup";
+      if (wasNew) await decide("dashboard");
+      else await render();
+      return L("Account created: ", "계정을 만들었습니다: ") + short(a.addr);
+    } catch (e) {
+      state.view = "kind";
+      await render();
+      throw e;
+    }
+  },
+  saveBackup: async () => {
+    const backup = state.backup;
+    if (!backup) throw Error("Open your wallet first.");
+    downloadBackup(backup);
+    if (backup.binding) await markDownloaded("account", backup.binding.account);
+    else await markDownloaded("key", backup.publicKey);
+    await refreshSaved();
+    if (state.view === "backup") {
+      state.view = "done";
+      await render();
+      return;
+    }
+    if (state.view === "dashboard") await render();
+    return "Backup downloaded. Keep the file and password safe.";
+  },
+  skipBackup: () => decide("dashboard"),
+  toDashboard: () => decide("dashboard"),
+  newAccount: () => {
+    state.newAccount = true;
+    return decide("kind");
+  },
+  cancelNew: () => {
+    state.newAccount = false;
+    return decide("dashboard");
+  },
+  lock: async () => {
+    await work("lock");
+    lockState();
+    return "Locked.";
+  },
+  sendSheet: () => {
+    draft = undefined;
+    openSheet(L("Send USDC", "USDC 보내기"), sendForm());
+  },
+  max: () => {
+    input("sendAmount").value = formatEther(state.info.balance);
+  },
+  review: () => {
+    const to = input("sendTo").value.trim();
+    if (!isAddress(to)) throw Error("Enter a valid address.");
+    const amount = readAmount("sendAmount");
+    if (amount > state.info.balance) throw Error("Not enough balance.");
+    draft = { to: getAddress(to), amount };
+    const vaultNote = state.info.isVault
+      ? L(
+          `Can be sent after ${delayLabel(state.delay ?? 0n)}`,
+          `${delayLabel(state.delay ?? 0n)} 뒤 보낼 수 있음`,
+        )
+      : L("Arrives immediately", "바로 도착");
+    $("sheetBody").innerHTML = `<div class="review enter">
+      <div class="review-amount"><b>${usdc(amount, 6).replace(/0+$/, "").replace(/\.$/, "")}</b><small>USDC</small></div>
+      <dl class="review-list">
+        <div><dt>${L("To", "받는 주소")}</dt><dd class="mono">${draft.to}</dd></div>
+        <div><dt>${L("From", "보내는 계정")}</dt><dd class="mono">${short(state.info.addr)}</dd></div>
+        <div><dt>${L("Timing", "도착")}</dt><dd>${vaultNote}</dd></div>
+        <div><dt>${L("Signatures", "서명")}</dt><dd>ECDSA + SLH-DSA</dd></div>
+      </dl>
+      <button class="primary lg block" id="confirmSend" data-action="confirmSend">${L("Confirm and send", "확인하고 보내기")}</button>
+      <button class="link" data-action="sendSheet">${L("Edit", "수정")}</button>
+    </div>`;
+  },
+  confirmSend: async () => {
+    if (!draft) return;
+    const isVault = state.info.isVault;
+    $("sheetBody").innerHTML = `<div class="sending enter">
+      <div class="sig-anim"><span class="sig s1">${icon("check")}ECDSA</span><span class="sig s2">${icon("check")}SLH-DSA</span></div>
+      <p id="sendStage">${L("Signing with both keys…", "두 키로 서명하는 중…")}</p></div>`;
+    try {
+      const { b, a } = await buildBundle(
+        isVault ? "QueueWithdrawal" : "Transfer",
+        {
+          recipient: draft.to,
+          amount: draft.amount.toString(),
+        },
+      );
+      $("sendStage").textContent = L(
+        "Submitting to Arc…",
+        "Arc에 제출하는 중…",
+      );
+      const r = await submitBundle(b, a);
+      if (isVault) {
+        const reqs = local.get<Req[]>(reqKey(a.addr), []);
+        const now = (await rpc.getBlock(r.blockNumber)).timestamp;
+        reqs.push({
+          id: b.digest,
+          recipient: draft.to,
+          amount: draft.amount.toString(),
+          executeAfter: now + Number(state.delay ?? 0n),
+          expiresAt: now + Number(state.delay ?? 0n) + 7 * 86400,
+        });
+        local.set(reqKey(a.addr), reqs);
+      }
+      $("sheetBody").innerHTML =
+        `<div class="result enter">${panel("check", `<h1>${isVault ? L("Withdrawal requested", "출금을 요청했습니다") : L("Sent", "보냈습니다")}</h1><p class="sub">${usdc(draft.amount, 6)} USDC → ${short(draft.to)}</p><a class="mini" href="${EXPLORER}/tx/${r.hash}" target="_blank" rel="noreferrer">${L("View transaction", "거래 보기")} ${icon("ext")}</a>`, "success")}<button class="primary lg block" data-close>${L("Done", "완료")}</button></div>`;
+      draft = undefined;
+      await refreshAccount();
+      await render();
+      return isVault ? "Withdrawal queued." : "Sent.";
+    } catch (e) {
+      $("sheetBody").innerHTML = sendForm();
+      throw e;
+    }
+  },
+  receiveSheet: () =>
+    openSheet(
+      L("Receive USDC", "USDC 받기"),
+      `<p class="sub">${L("Send native USDC on Arc Testnet to this account address.", "Arc 테스트넷의 네이티브 USDC를 이 계정 주소로 보내세요.")}</p>
+      <div class="address-box big"><span class="mono">${state.info.addr}</span><button class="icon copy" data-copy="${state.info.addr}" aria-label="${L("Copy", "복사")}">${icon("copy")}${icon("check", "done")}</button></div>
+      <p class="note">${icon("coin")}${L("Only send USDC on Arc Testnet. Other networks will not arrive.", "Arc 테스트넷의 USDC만 보내세요. 다른 네트워크에서 보내면 도착하지 않습니다.")}</p>`,
+    ),
+  topupSheet: () =>
+    openSheet(
+      L("Add funds", "충전"),
+      `<p class="sub">${L("Move USDC from your fee balance into the account.", "수수료 잔고의 USDC를 계정으로 옮깁니다.")}</p>
+      <form class="form" data-submit="topup">
+        <label><span>${L("Amount", "금액")}</span><div class="amount"><input id="topupAmount" class="mono" inputmode="decimal" placeholder="0.00" required><span>USDC</span></div></label>
+        <p class="hint">${L("Fee balance", "수수료 잔고")}: ${usdc(state.gas ?? 0n, 6)} USDC · ${L("keep a little for fees", "수수료로 조금 남겨 두세요")}</p>
+        <button class="primary lg block" id="topupBtn">${L("Move to account", "계정으로 옮기기")}</button>
+      </form>
+      <div class="divider"><span>${L("or", "또는")}</span></div>
+      <a class="button block" href="${FAUCET}" target="_blank" rel="noreferrer">${L("Get test USDC from the faucet", "faucet에서 테스트 USDC 받기")} ${icon("ext")}</a>`,
+    ),
+  topup: async () => {
+    const amount = readAmount("topupAmount");
+    await needGas();
+    if (amount >= state.gas) throw Error("Not enough USDC for fees.");
+    const s = signer();
+    await receipt(
+      await s.sendTransaction({ to: state.info.addr, value: amount }),
     );
+    await refreshAccount();
+    await render();
+    closeSheet();
+    return "Moved to your account.";
   },
-  status: async () => {
-    const a = await account(),
-      r = await a.c.requests($("request").value);
-    const now = BigInt((await rpc.getBlock("latest")).timestamp);
-    return ($("requestInfo").textContent =
-      r.amount === 0n
-        ? t("No pending request")
-        : [
-            now < r.executeAfter
-              ? t("Timelocked")
-              : now > r.expiresAt
-                ? t("Expired")
-                : t("Ready to execute"),
-            r.recipient,
-            formatEther(r.amount) + " USDC",
-            t("Executable ") +
-              new Date(Number(r.executeAfter) * 1000).toISOString(),
-            t("Expires ") + new Date(Number(r.expiresAt) * 1000).toISOString(),
-          ].join("\n"));
+  executeReq: async (el) => {
+    const a = await account(current());
+    await needGas();
+    const c = a.c.connect(signer()) as Contract;
+    await c.getFunction("executeWithdrawal").staticCall(el.dataset.id);
+    await receipt(await c.getFunction("executeWithdrawal")(el.dataset.id));
+    await refreshAccount();
+    await render();
+    return "Withdrawal executed.";
   },
-  execute: async () => {
-    const a = await account(),
-      c = a.c.connect(await signer()),
-      id = $("request").value;
-    await c.getFunction("executeWithdrawal").staticCall(id);
-    return (
-      "Withdrawal confirmed " +
-      (await receipt(await c.getFunction("executeWithdrawal")(id))).hash
-    );
-  },
-  probe: async () => {
-    return ($("proof").textContent =
-      t("Arc verified 7,856-byte signature for digest ") + (await probe()));
+  cancelReq: async (el) => {
+    const { b, a } = await buildBundle("CancelWithdrawal", {
+      requestId: el.dataset.id,
+    });
+    await submitBundle(b, a);
+    await refreshAccount();
+    await render();
+    return "Withdrawal cancelled.";
   },
 };
+
+/* ───────────── Event wiring ───────────── */
+
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 function toast(text: string, kind: "busy" | "ok" | "error") {
   const box = $("feedback");
@@ -714,27 +1438,355 @@ function toast(text: string, kind: "busy" | "ok" | "error") {
   box.dataset.kind = kind;
   box.dataset.show = "true";
   clearTimeout(toastTimer);
-  if (kind === "ok")
-    toastTimer = setTimeout(() => (box.dataset.show = "false"), 8000);
+  if (kind !== "busy")
+    toastTimer = setTimeout(
+      () => (box.dataset.show = "false"),
+      kind === "ok" ? 4000 : 9000,
+    );
 }
 $("feedback").onclick = () => ($("feedback").dataset.show = "false");
-for (const [id, fn] of Object.entries(actions))
-  $(id).onclick = async () => {
-    const buttons = Object.keys(actions).map(
-      (id) => $(id) as HTMLButtonElement,
-    );
-    buttons.forEach((b) => (b.disabled = true));
-    toast(t("Working…"), "busy");
-    try {
-      if (
-        !["lock", "generate", "restore", "downloadKey"].includes(id) &&
-        (await rpc.getNetwork()).chainId !== BigInt(CHAIN)
-      )
-        throw Error("Unexpected RPC network");
-      toast(t(await fn()), "ok");
-    } catch (e) {
-      toast(t(e.shortMessage ?? e.message), "error");
-    } finally {
-      buttons.forEach((b) => (b.disabled = false));
+const hideBusy = () => {
+  const box = $("feedback");
+  if (box.dataset.kind === "busy") box.dataset.show = "false";
+};
+
+async function runAction(
+  name: string,
+  el: HTMLElement,
+  fn: (el: HTMLElement) => unknown,
+) {
+  const button = (el
+    .closest("form")
+    ?.querySelector("button:not([type=button])") ??
+    (el.tagName === "BUTTON" ? el : null)) as HTMLButtonElement | null;
+  if (button?.dataset.loading) return;
+  if (button) {
+    button.dataset.loading = "true";
+    button.disabled = true;
+  }
+  try {
+    const message = await fn(el);
+    if (typeof message === "string" && message) toast(t(message), "ok");
+    else hideBusy();
+  } catch (e) {
+    const msg = e.shortMessage ?? e.reason ?? e.message ?? String(e);
+    toast(t(msg), "error");
+    const form = el.closest("form") ?? app.querySelector("form");
+    form?.classList.remove("shake");
+    void (form as HTMLElement)?.offsetWidth;
+    form?.classList.add("shake");
+  } finally {
+    if (button && document.body.contains(button)) {
+      delete button.dataset.loading;
+      button.disabled = false;
     }
-  };
+  }
+}
+document.addEventListener("click", (e) => {
+  const target = e.target as Element;
+  const copy = target.closest<HTMLElement>("[data-copy]");
+  if (copy) {
+    navigator.clipboard?.writeText(copy.dataset.copy).catch(() => {});
+    copy.classList.add("copied");
+    setTimeout(() => copy.classList.remove("copied"), 1400);
+    return;
+  }
+  const el = target.closest<HTMLElement>("[data-action]");
+  if (!el || !(el.closest("#app") || el.closest("#sheet"))) return;
+  const fn = appActions[el.dataset.action];
+  if (fn) {
+    e.preventDefault();
+    runAction(el.dataset.action, el, fn);
+  }
+});
+document.addEventListener("submit", (e) => {
+  const form = e.target as HTMLFormElement;
+  const name = form.dataset.submit;
+  if (!name) return;
+  e.preventDefault();
+  runAction(name, form, appActions[name]);
+});
+app.addEventListener("dragover", (e) => {
+  const drop = (e.target as Element).closest(".drop");
+  if (drop) {
+    e.preventDefault();
+    drop.classList.add("over");
+  }
+});
+app.addEventListener("dragleave", (e) =>
+  (e.target as Element).closest(".drop")?.classList.remove("over"),
+);
+app.addEventListener("drop", (e) => {
+  const drop = (e.target as Element).closest(".drop");
+  if (!drop) return;
+  e.preventDefault();
+  drop.classList.remove("over");
+  const f = input("restoreFile");
+  f.files = e.dataTransfer.files;
+  f.dispatchEvent(new Event("change"));
+});
+
+/* ───────────── Advanced page ───────────── */
+
+async function refreshSaved() {
+  const box = $<HTMLSelectElement>("savedKey");
+  const previous = box.value;
+  const entries = await savedEntries();
+  box.replaceChildren(
+    ...entries.map(
+      (e) =>
+        new Option(
+          e.label +
+            (e.downloaded ? "" : " · " + L("not backed up", "백업 안 됨")),
+          e.id,
+        ),
+    ),
+  );
+  if (!entries.length)
+    box.add(new Option(L("No saved backups", "저장된 백업 없음"), ""));
+  if ([...box.options].some((o) => o.value === previous)) box.value = previous;
+}
+const advanced: Record<string, () => Promise<string>> = {
+  downloadKey: async () => {
+    const id = $<HTMLSelectElement>("savedKey").value;
+    const entry = (await savedEntries()).find((e) => e.id === id);
+    if (!entry) throw Error("Select a saved backup first");
+    downloadBackup(entry.backup);
+    const [kind, key] = id.split(":");
+    await markDownloaded(kind as "key" | "account", key);
+    await refreshSaved();
+    if (state.view === "dashboard") await render();
+    return "Backup downloaded. Keep the file and password safe.";
+  },
+  restore: async () => {
+    const backup = (await readFile(input("backup"), 8192)) as Backup;
+    const pw = input("restorePassword");
+    try {
+      const me = await work("restore", { password: pw.value, backup });
+      if (backup.binding) {
+        const a = await account(backup.binding.account);
+        if (a.key !== me.publicKey || a.owner !== me.address)
+          throw Error("Account binding mismatch");
+      }
+      state.me = me;
+      state.backup = backup;
+      state.delay = undefined;
+    } catch (e) {
+      await work("lock");
+      throw e;
+    } finally {
+      pw.value = "";
+    }
+    if (backup.binding) await storeAccount(backup, true);
+    else await storeKey(backup, true);
+    await refreshSaved();
+    await decide();
+    return "Restored and unlocked.";
+  },
+  probe: async () =>
+    ($("proof").textContent =
+      t("Arc verified 7,856-byte signature for digest ") + (await probe())),
+  sign: async () => {
+    const to = input("recipient").value.trim();
+    if (!isAddress(to)) throw Error("Enter a valid address.");
+    const a = await account(current());
+    const { b } = await buildBundle(
+      a.isVault ? "QueueWithdrawal" : "Transfer",
+      {
+        recipient: getAddress(to),
+        amount: readAmount("amount").toString(),
+      },
+    );
+    download("arc-signed-payment.json", b);
+    return "Signed file exported. Request ID: " + b.digest;
+  },
+  submit: async () => {
+    const b = (await readFile(input("bundle"), 32768)) as SignedBundle;
+    const a = await account(b.account);
+    const r = await submitBundle(b, a);
+    if (state.info?.addr === a.addr) await refreshAccount();
+    return "Confirmed " + r.hash;
+  },
+  status: async () => {
+    const a = await account(current()),
+      r = await a.c.requests(input("request").value);
+    const now = BigInt((await rpc.getBlock("latest")).timestamp);
+    return ($("requestInfo").textContent =
+      r.amount === 0n
+        ? t("No pending request")
+        : [
+            now < r.executeAfter
+              ? L("Waiting", "대기 중")
+              : now > r.expiresAt
+                ? L("Expired", "만료됨")
+                : L("Ready to execute", "실행 가능"),
+            r.recipient,
+            formatEther(r.amount) + " USDC",
+            L("Executable ", "실행 가능 시각 ") +
+              new Date(Number(r.executeAfter) * 1000).toLocaleString(),
+            L("Expires ", "만료 시각 ") +
+              new Date(Number(r.expiresAt) * 1000).toLocaleString(),
+          ].join("\n"));
+  },
+  execute: async () => {
+    const a = await account(current());
+    await needGas();
+    const c = a.c.connect(signer()) as Contract,
+      id = input("request").value;
+    await c.getFunction("executeWithdrawal").staticCall(id);
+    return (
+      "Withdrawal confirmed " +
+      (await receipt(await c.getFunction("executeWithdrawal")(id))).hash
+    );
+  },
+  cancel: async () => {
+    const { b } = await buildBundle("CancelWithdrawal", {
+      requestId: input("request").value,
+    });
+    download("arc-signed-cancellation.json", b);
+    return "Signed file exported. Request ID: " + b.digest;
+  },
+};
+for (const [id, fn] of Object.entries(advanced))
+  $(id).onclick = () => runAction(id, $(id), fn);
+
+/* ───────────── Shell: routing, language, theme ───────────── */
+
+function route() {
+  let target = location.hash.slice(2).split("/")[0] || "home";
+  if (
+    ["keys", "create", "payments", "accounts", "account", "settings"].includes(
+      target,
+    )
+  )
+    target = "wallet";
+  if (target === "playground") target = "advanced";
+  if (!document.getElementById(target) || target === "app") target = "home";
+  document.querySelectorAll("main > section").forEach((s) => {
+    const show = s.id === target;
+    if (show && (s as HTMLElement).hidden) {
+      s.classList.remove("section-in");
+      void (s as HTMLElement).offsetWidth;
+      s.classList.add("section-in");
+    }
+    (s as HTMLElement).hidden = !show;
+  });
+  document
+    .querySelectorAll<HTMLAnchorElement>("nav a")
+    .forEach((a) =>
+      a.setAttribute(
+        "aria-current",
+        a.hash === "#/" + target ? "page" : "false",
+      ),
+    );
+  moveIndicator();
+  if (target === "home") revealHome();
+}
+function moveIndicator() {
+  const nav = document.querySelector("nav");
+  const cur = nav.querySelector<HTMLElement>('a[aria-current="page"]');
+  const bar = nav.querySelector<HTMLElement>(".nav-ink");
+  if (!cur || !bar) return;
+  bar.style.width = cur.offsetWidth + "px";
+  bar.style.transform = `translateX(${cur.offsetLeft}px)`;
+}
+const revealObserver =
+  "IntersectionObserver" in window
+    ? new IntersectionObserver(
+        (entries) =>
+          entries.forEach((en) => {
+            if (en.isIntersecting) {
+              en.target.classList.add("in");
+              revealObserver.unobserve(en.target);
+            }
+          }),
+        { threshold: 0.15 },
+      )
+    : undefined;
+function revealHome() {
+  document.querySelectorAll(".reveal:not(.in)").forEach((el, i) => {
+    (el as HTMLElement).style.setProperty("--i", String(i % 6));
+    if (revealObserver) revealObserver.observe(el);
+    else el.classList.add("in");
+  });
+}
+
+function setLang(next: Lang) {
+  applyLang(next);
+  localStorage.lang = next;
+  $("langCode").textContent = next.toUpperCase();
+  document
+    .querySelectorAll("[data-set-lang]")
+    .forEach((b) =>
+      b.setAttribute(
+        "aria-checked",
+        String(b.getAttribute("data-set-lang") === next),
+      ),
+    );
+  refreshSaved().catch(() => {});
+  state.shown = state.view;
+  render();
+  requestAnimationFrame(moveIndicator);
+}
+const langMenu = $("langMenu"),
+  langBtn = $("langBtn");
+const toggleLangMenu = (open: boolean) => {
+  langMenu.hidden = !open;
+  langBtn.setAttribute("aria-expanded", String(open));
+};
+langBtn.onclick = () => toggleLangMenu(langMenu.hidden);
+langMenu.querySelectorAll<HTMLButtonElement>("[data-set-lang]").forEach(
+  (b) =>
+    (b.onclick = () => {
+      setLang(b.dataset.setLang as Lang);
+      toggleLangMenu(false);
+      langBtn.focus();
+    }),
+);
+document.addEventListener("pointerdown", (e) => {
+  if (!(e.target as Element).closest("[data-lang-picker]"))
+    toggleLangMenu(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !langMenu.hidden) {
+    toggleLangMenu(false);
+    langBtn.focus();
+  }
+});
+
+let theme =
+  localStorage.theme ||
+  (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+document.documentElement.dataset.theme = theme;
+$("theme").onclick = () => {
+  theme = theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = localStorage.theme = theme;
+};
+$("lockBtn").onclick = async () => {
+  await work("lock");
+  lockState();
+  toast(t("Locked."), "ok");
+};
+
+// Boot
+const nav = document.querySelector("nav");
+nav.insertAdjacentHTML(
+  "beforeend",
+  '<i class="nav-ink" aria-hidden="true"></i>',
+);
+applyLang(initialLang());
+$("langCode").textContent = getLang().toUpperCase();
+document
+  .querySelectorAll("[data-set-lang]")
+  .forEach((b) =>
+    b.setAttribute(
+      "aria-checked",
+      String(b.getAttribute("data-set-lang") === getLang()),
+    ),
+  );
+onhashchange = route;
+addEventListener("resize", moveIndicator);
+route();
+document.fonts?.ready.then(moveIndicator);
+refreshSaved().catch(() => {});
+decide().catch((e) => toast(t(e.message), "error"));
