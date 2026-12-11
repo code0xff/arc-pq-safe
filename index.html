@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://rpc.testnet.arc.io; worker-src 'self'; object-src 'none'; base-uri 'none'"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://rpc.testnet.arc.io; worker-src 'self'; object-src 'none'; base-uri 'none'"
     />
     <title>Arc PQ Safe</title>
     <link rel="stylesheet" href="./web/style.css" />
@@ -21,14 +21,24 @@
           <span>Arc PQ Safe</span>
         </a>
         <nav aria-label="Workspace">
-          <a href="#/home">Home</a>
-          <a href="#/accounts">Account</a>
-          <a href="#/keys">Keys</a>
-          <a href="#/create">Create</a>
-          <a href="#/payments">Payments</a>
-          <a href="#/playground">Playground</a>
+          <a href="#/home" data-t>Home</a>
+          <a href="#/wallet" data-t>Wallet</a>
+          <a href="#/advanced" data-t>Advanced</a>
         </nav>
-        <span class="network"><i></i>Arc Testnet</span>
+        <span class="network" data-t><i></i>Arc Testnet</span>
+        <button
+          id="lockBtn"
+          class="icon"
+          type="button"
+          aria-label="Lock wallet"
+          title="Lock"
+          hidden
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="4" y="11" width="16" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+          </svg>
+        </button>
         <div class="lang" data-lang-picker>
           <button
             id="langBtn"
@@ -72,343 +82,237 @@
     <main>
       <section id="home">
         <div class="hero">
-          <p class="eyebrow">Arc Testnet · Experimental</p>
-          <h1>A USDC account that needs two signatures</h1>
-          <p>
-            Arc PQ Safe is a self-custodial Wallet or Vault for native USDC.
-            Every payment is signed twice: once by your ECDSA wallet and once by
-            a post-quantum SLH-DSA key that never leaves your browser. One
-            signature alone moves nothing.
-          </p>
-          <div class="actions">
-            <a class="button primary" href="#/keys">Get started</a>
-            <a class="button" href="#/accounts">Open an account</a>
+          <div class="hero-copy">
+            <p class="eyebrow reveal" data-t>Arc Testnet · Experimental</p>
+            <h1 class="reveal" data-t>
+              A USDC wallet built for the quantum era
+            </h1>
+            <p class="lead reveal" data-t>
+              Every payment needs two signatures: a classic ECDSA key and a
+              post-quantum SLH-DSA key. Both are created and encrypted in your
+              browser. Even if ECDSA is broken one day, your funds stay put.
+            </p>
+            <div class="actions reveal">
+              <a class="button primary lg" href="#/wallet" data-t
+                >Open wallet</a
+              >
+              <a class="button lg" href="#how" data-t>How it works</a>
+            </div>
+          </div>
+          <div class="hero-visual reveal" aria-hidden="true">
+            <div class="orbit"><i></i><i></i><i></i></div>
+            <div class="mock">
+              <div class="mock-top">
+                <span class="mock-chip">Vault</span>
+                <span class="mock-dot"></span>
+              </div>
+              <span class="mock-label" data-t>Balance</span>
+              <b class="mock-balance">1,250.00 <small>USDC</small></b>
+              <div class="mock-sigs">
+                <span class="sig s1"
+                  ><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7" /></svg
+                  >ECDSA</span
+                >
+                <span class="sig s2"
+                  ><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7" /></svg
+                  >SLH-DSA</span
+                >
+              </div>
+            </div>
           </div>
         </div>
 
         <ul class="features">
-          <li>
-            <b>Hybrid authorization</b>
-            <span
+          <li class="reveal">
+            <span class="feature-icon"
+              ><svg viewBox="0 0 24 24">
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                <rect x="4" y="11" width="16" height="10" rx="2" /></svg
+            ></span>
+            <b data-t>Two keys, one approval</b>
+            <span data-t
               >The contract checks an EIP-712 ECDSA signature and an
-              SLH-DSA-SHA2-128s signature over the same digest.</span
+              SLH-DSA-SHA2-128s signature over the same payment. One alone moves
+              nothing.</span
             >
           </li>
-          <li>
-            <b>Wallet or Vault</b>
-            <span
-              >A Wallet transfers immediately. A Vault queues each withdrawal
-              behind a fixed delay you can cancel.</span
+          <li class="reveal">
+            <span class="feature-icon"
+              ><svg viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" /></svg
+            ></span>
+            <b data-t>Wallet or Vault</b>
+            <span data-t
+              >A Wallet pays out immediately. A Vault holds each withdrawal for
+              a delay you choose, so you can cancel it in time.</span
             >
           </li>
-          <li>
-            <b>No server</b>
-            <span
-              >A static page talking to Arc RPC. Keys are generated and
-              encrypted in your browser.</span
+          <li class="reveal">
+            <span class="feature-icon"
+              ><svg viewBox="0 0 24 24">
+                <path d="M4 7h16M4 12h16M4 17h10" /></svg
+            ></span>
+            <b data-t>No extension, no server</b>
+            <span data-t
+              >Nothing to install. A static page talks straight to Arc, and your
+              keys never leave this browser unencrypted.</span
             >
           </li>
         </ul>
 
-        <div class="guide-head">
-          <h2>How to use it</h2>
-          <p>Seven steps, from an empty browser to a settled payment.</p>
+        <div class="guide-head" id="how">
+          <h2 data-t>Up and running in four steps</h2>
+          <p data-t>The wallet walks you through each one.</p>
         </div>
         <ol class="steps">
-          <li>
-            <h3>Prepare a browser wallet</h3>
-            <p>
-              Add Arc Testnet to an EIP-1193 wallet such as MetaMask, then get
-              test USDC from the
-              <a href="https://faucet.circle.com/" rel="noreferrer"
-                >Circle faucet</a
-              >. This wallet pays gas and becomes the ECDSA signer of your
-              account.
-            </p>
-            <dl class="spec">
-              <div>
-                <dt>Chain ID</dt>
-                <dd>5042002</dd>
-              </div>
-              <div>
-                <dt>RPC</dt>
-                <dd>https://rpc.testnet.arc.io</dd>
-              </div>
-              <div>
-                <dt>Currency</dt>
-                <dd>USDC, 18 decimals</dd>
-              </div>
-            </dl>
-          </li>
-          <li>
-            <h3>Generate your post-quantum key</h3>
-            <p>
-              Open <a href="#/keys">Keys</a>, enter a password and click
-              <b>Generate new key</b>. The key is saved encrypted in this
-              browser and listed under <b>Saved keys</b>. Click
-              <b>Download backup</b> and keep the file with the password, then
-              click <b>Unlock</b>.
+          <li class="reveal">
+            <h3 data-t>Set a password</h3>
+            <p data-t>
+              The wallet creates your two keys and encrypts them with this
+              password. You will use it to unlock the wallet.
             </p>
           </li>
-          <li>
-            <h3>Create the account</h3>
-            <p>
-              Open <a href="#/create">Create</a>. Pick <b>Wallet</b> for
-              immediate transfers or <b>Vault</b> with a 24 hour, 1 hour or zero
-              delay, then click <b>Deploy account</b> and confirm in your
-              wallet. The account backup is saved in this browser; download it
-              from <a href="#/keys">Keys</a>.
+          <li class="reveal">
+            <h3 data-t>Add test USDC for fees</h3>
+            <p data-t>
+              Arc charges fees in USDC. Copy your fee address and get free test
+              USDC from the Circle faucet. The wallet notices it arrive.
             </p>
           </li>
-          <li>
-            <h3>Fund it</h3>
-            <p>
-              Open <a href="#/accounts">Account</a> to see the address and
-              balance. On <a href="#/payments">Payments</a>, enter an amount and
-              click <b>Deposit from gas wallet</b>, or send test USDC to the
-              account address from anywhere.
+          <li class="reveal">
+            <h3 data-t>Choose Wallet or Vault</h3>
+            <p data-t>
+              Pick instant payments or a safety delay. The wallet deploys your
+              account on Arc and checks it.
             </p>
           </li>
-          <li>
-            <h3>Sign a payment</h3>
-            <p>
-              On <a href="#/payments">Payments</a>, enter a recipient and amount
-              and click <b>Sign payment and export bundle</b>. Your wallet signs
-              the EIP-712 intent, the unlocked key adds the SLH-DSA signature,
-              and a public bundle file is downloaded.
-            </p>
-          </li>
-          <li>
-            <h3>Submit it</h3>
-            <p>
-              Select the bundle under <b>Signed bundle</b> and click
-              <b>Simulate and submit bundle</b>. Review the decoded details
-              first. Any funded wallet can pay this fee, so signing and
-              submitting can happen on different machines.
-            </p>
-          </li>
-          <li>
-            <h3>Vault only: execute or cancel</h3>
-            <p>
-              A Vault payment is queued, not sent. Paste the request ID under
-              <b>Vault requests</b> and click <b>Read request</b> to see its
-              window. After the delay, click <b>Execute withdrawal</b>. To stop
-              it, click <b>Sign cancellation and export</b> and submit that
-              bundle. Requests expire seven days after the delay.
+          <li class="reveal">
+            <h3 data-t>Save your backup</h3>
+            <p data-t>
+              Download one backup file. With it and your password you can
+              restore the wallet in any browser.
             </p>
           </li>
         </ol>
 
-        <div class="card notice">
-          <h2>Before you put money in</h2>
-          <p>
-            Withdrawals need both keys. Losing the encrypted backup, its
-            password or the ECDSA wallet locks the funds for good, and no one
-            can recover them. This is experimental software on a testnet; use
-            test USDC only. You can check the post-quantum key at any time in
-            the <a href="#/playground">Playground</a>.
+        <div class="card notice reveal">
+          <h2 data-t>Before you put money in</h2>
+          <p data-t>
+            Your keys are stored encrypted in this browser. Clearing site data
+            deletes them, and without the backup file and password no one can
+            recover the funds. This is experimental software on a testnet: use
+            test USDC only.
           </p>
         </div>
       </section>
-      <section id="accounts" hidden>
+
+      <section id="wallet" hidden>
+        <div id="app" aria-live="polite"></div>
+      </section>
+
+      <section id="advanced" hidden>
         <div class="intro">
-          <p class="eyebrow">01 / Account</p>
-          <h1>Account overview</h1>
-          <p>
-            Native USDC held by a hybrid ECDSA and SLH-DSA account.
-            Experimental, testnet only.
+          <p class="eyebrow" data-t>Advanced</p>
+          <h1 data-t>Tools and backups</h1>
+          <p data-t>
+            Manage saved backups, sign payments offline, and check requests or
+            signatures by hand. Most people never need this page.
           </p>
         </div>
-        <dl class="summary">
-          <div class="balance">
-            <dt>Native balance</dt>
-            <dd id="balance">—</dd>
-          </div>
-          <div>
-            <dt>Policy</dt>
-            <dd id="policy">—</dd>
-          </div>
-          <div>
-            <dt>Authorization</dt>
-            <dd id="authorization">—</dd>
-          </div>
-        </dl>
         <div class="columns">
           <div class="card">
-            <h2>Account</h2>
+            <h2 data-t>Saved backups</h2>
+            <p data-t>Encrypted backups stored in this browser.</p>
             <label
-              ><span>Saved accounts</span
-              ><select id="saved"></select
+              ><span data-t>Backup</span
+              ><select id="savedKey"></select
             ></label>
+            <button id="downloadKey" data-t>Download backup</button>
+            <hr />
+            <h2 data-t>Restore from a file</h2>
             <label
-              ><span>Vault or Wallet address</span
-              ><input id="address" placeholder="0x…"
+              ><span data-t>Backup file</span
+              ><input type="file" id="backup" accept=".json,application/json"
             /></label>
-            <button class="primary" id="inspect">Read account</button>
-            <output id="overview"
-              >Select an account to view its native USDC balance.</output
-            >
+            <label
+              ><span data-t>Password</span
+              ><input type="password" id="restorePassword" autocomplete="off"
+            /></label>
+            <button id="restore" data-t>Restore and unlock</button>
           </div>
           <div class="card">
-            <h2>Gas wallet</h2>
-            <p>An EIP-1193 wallet pays gas for deployments and deposits.</p>
-            <button id="connect">Connect gas wallet</button>
-            <p class="data" id="payer"></p>
+            <h2 data-t>Post-quantum check</h2>
+            <p data-t>
+              Sign a random challenge with your unlocked key and verify it with
+              the Arc precompile.
+            </p>
+            <button id="probe" data-t>Run verification</button>
+            <output id="proof"></output>
           </div>
         </div>
-        <div class="card">
-          <h2>Account activity</h2>
-          <div class="actions">
-            <button id="activity">Recent activity</button>
-            <button id="older">Previous 1,000 blocks</button>
-          </div>
-          <output id="history"></output>
-        </div>
-      </section>
-      <section id="keys" hidden>
-        <div class="intro">
-          <p class="eyebrow">02 / Keys</p>
-          <h1>Signing keys</h1>
-          <p>
-            Your post-quantum key is saved encrypted in this browser. Download a
-            backup and keep your ECDSA wallet: losing either key prevents
-            withdrawals.
-          </p>
-        </div>
-        <div class="card">
-          <label
-            ><span>Password</span
-            ><input type="password" id="password" autocomplete="off"
-          /></label>
-          <p class="hint">
-            Encrypts new keys and unlocks saved ones. At least 12 characters.
-          </p>
-          <button class="primary" id="generate">Generate new key</button>
-          <hr />
-          <h2>Saved in this browser</h2>
-          <label
-            ><span>Saved keys</span
-            ><select id="savedKey"></select
-          ></label>
-          <div class="actions">
-            <button id="unlockSaved">Unlock</button>
-            <button id="downloadKey">Download backup</button>
-            <button class="ghost" id="lock">Lock</button>
-          </div>
-          <p class="hint">
-            Keys stay encrypted in this browser. Clearing site data or switching
-            browsers removes them, so download a backup and keep it with the
-            password.
-          </p>
-          <hr />
-          <h2>Restore from a backup file</h2>
-          <label
-            ><span>Backup file</span><input type="file" id="backup"
-          /></label>
-          <button id="restore">Unlock file</button>
-          <output id="fingerprint"></output>
-        </div>
-      </section>
-      <section id="create" hidden>
-        <div class="intro">
-          <p class="eyebrow">03 / Create</p>
-          <h1>Create account</h1>
-          <p>
-            Unlock your key first. A connected EOA pays deployment gas and
-            becomes the ECDSA signer.
-          </p>
-        </div>
-        <div class="card">
-          <div class="grid">
-            <label
-              ><span>Account policy</span
-              ><select id="kind">
-                <option value="Vault">Vault</option>
-                <option value="Wallet">Wallet</option>
-              </select></label
-            >
-            <label
-              ><span>Vault delay</span
-              ><select id="delay">
-                <option value="86400">24 hours</option>
-                <option value="3600">1 hour</option>
-                <option value="0">Immediate</option>
-              </select></label
-            >
-          </div>
-          <button class="primary" id="deploy">Deploy account</button>
-        </div>
-      </section>
-      <section id="payments" hidden>
-        <div class="intro">
-          <p class="eyebrow">04 / Payments</p>
-          <h1>Native USDC</h1>
-          <p>
-            Payments are signed offline into a bundle, then simulated and
-            submitted by any gas wallet.
-          </p>
-        </div>
-        <output id="active"></output>
         <div class="columns">
           <div class="card">
-            <h2>Sign</h2>
+            <h2 data-t>Offline signing</h2>
+            <p data-t>
+              Sign a payment from the open account into a file, then submit it
+              from any browser with a funded wallet.
+            </p>
             <label
-              ><span>Amount in USDC</span
-              ><input id="amount" inputmode="decimal"
+              ><span data-t>Recipient</span
+              ><input id="recipient" class="mono" placeholder="0x…"
             /></label>
-            <button id="deposit">Deposit from gas wallet</button>
             <label
-              ><span>Recipient</span><input id="recipient" placeholder="0x…"
+              ><span data-t>Amount in USDC</span
+              ><input id="amount" class="mono" inputmode="decimal"
             /></label>
-            <button id="sign">Sign payment and export bundle</button>
+            <button id="sign" data-t>Sign and export</button>
+            <hr />
+            <label
+              ><span data-t>Signed file</span
+              ><input type="file" id="bundle" accept=".json,application/json"
+            /></label>
+            <button id="submit" data-t>Check and submit</button>
           </div>
           <div class="card">
-            <h2>Submit</h2>
+            <h2 data-t>Vault request by ID</h2>
+            <p data-t>Look up, execute or cancel any queued withdrawal.</p>
             <label
-              ><span>Signed bundle</span><input type="file" id="bundle"
+              ><span data-t>Request ID</span
+              ><input id="request" class="mono" placeholder="0x…"
             /></label>
-            <button class="primary" id="submit">
-              Simulate and submit bundle
-            </button>
+            <div class="actions">
+              <button id="status" data-t>Read</button>
+              <button id="execute" data-t>Execute</button>
+              <button id="cancel" data-t>Sign cancellation</button>
+            </div>
+            <output id="requestInfo"></output>
           </div>
-        </div>
-        <div class="card">
-          <h2>Vault requests</h2>
-          <p>
-            Queued amounts are unreserved. Execution expires seven days after
-            the delay.
-          </p>
-          <label
-            ><span>Request ID</span><input id="request" placeholder="0x…"
-          /></label>
-          <div class="actions">
-            <button id="status">Read request</button>
-            <button id="execute">Execute withdrawal</button>
-            <button id="cancel">Sign cancellation and export</button>
-          </div>
-          <output id="requestInfo"></output>
-        </div>
-      </section>
-      <section id="playground" hidden>
-        <div class="intro">
-          <p class="eyebrow">05 / Playground</p>
-          <h1>Verify a PQ signature</h1>
-          <p>
-            Sign a fresh challenge with the unlocked key and verify it against
-            the Arc precompile.
-          </p>
-        </div>
-        <div class="card">
-          <button class="primary" id="probe">Run verification</button>
-          <output id="proof"></output>
         </div>
       </section>
       <output role="status" id="feedback"></output>
     </main>
+    <div id="sheet" class="sheet" hidden>
+      <div class="sheet-backdrop" data-close></div>
+      <div
+        class="sheet-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sheetTitle"
+      >
+        <div class="sheet-head">
+          <h2 id="sheetTitle"></h2>
+          <button class="icon" type="button" data-close aria-label="Close">
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div id="sheetBody"></div>
+      </div>
+    </div>
     <footer>
       <div>
         <span>Arc PQ Safe</span>
-        <span>Arc Testnet · Experimental</span>
+        <span data-t>Arc Testnet · Experimental</span>
         <span>ECDSA + SLH-DSA</span>
       </div>
     </footer>

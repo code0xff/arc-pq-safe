@@ -3,7 +3,13 @@ import { chromium } from "playwright";
 import { preview } from "vite";
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { JsonRpcProvider, Interface, keccak256, getBytes } from "ethers";
+import {
+  JsonRpcProvider,
+  Interface,
+  keccak256,
+  getBytes,
+  getAddress,
+} from "ethers";
 import { slh_dsa_sha2_128s as pq } from "@noble/post-quantum/slh-dsa.js";
 import assert from "node:assert/strict";
 const anvil = spawn(
@@ -29,12 +35,14 @@ const verifier = new Interface([
 ]);
 try {
   const accounts = await provider.send("eth_accounts", []);
-  const page = await browser.newPage();
+  const page = await browser.newPage(
+    process.env.MOBILE
+      ? { viewport: { width: 390, height: 844 }, colorScheme: "dark" }
+      : { viewport: { width: 1180, height: 820 } },
+  );
   page.setDefaultTimeout(60000);
-  page.on("dialog", (d) => d.accept());
+  page.on("pageerror", (e) => console.error(e.message));
   async function request(method, params = []) {
-    if (method === "eth_requestAccounts") return [accounts[0]];
-    if (method === "eth_accounts") return [accounts[0]];
     if (method === "eth_call" && params[0].to?.toLowerCase() === pqAddr) {
       const data = params[0].data,
         [key, msg, sig] = verifier.decodeFunctionData(
@@ -53,16 +61,6 @@ try {
     }
     return provider.send(method, params);
   }
-  await page.exposeFunction("walletRequest", ({ method, params }) =>
-    request(method, params),
-  );
-  await page.addInitScript(() => {
-    window.ethereum = {
-      request: window.walletRequest,
-      on() {},
-      removeListener() {},
-    };
-  });
   await page.route("https://rpc.testnet.arc.io/**", async (route) => {
     const body = route.request().postDataJSON();
     async function handle({ id, method, params }) {
@@ -82,72 +80,112 @@ try {
         : await handle(body),
     });
   });
-  await page.goto("http://localhost:14530/#/keys");
+  await page.goto("http://localhost:14530/#/wallet");
   const pass = "one-time-testing-password";
-  async function click(id) {
-    await page.locator("#" + id).click();
-    await page.waitForFunction(
-      (id) => !(document.getElementById(id) as HTMLButtonElement).disabled,
-      id,
-    );
+  const amount = 1000000000000n;
+  // Set SHOTS to a directory to capture screenshots of each screen.
+  const shot = async (name: string) => {
+    if (process.env.SHOTS)
+      await page.screenshot({ path: process.env.SHOTS + "/" + name + ".png" });
+  };
+  const waitIdle = () =>
+    page.waitForFunction(() => !document.querySelector("[data-loading]"));
+  async function sendFromDashboard(to: string) {
+    await page.locator('[data-action="topupSheet"]').click();
+    await page.locator("#topupAmount").fill("0.000001");
+    await shot("topup");
+    await page.locator("#topupBtn").click();
+    await page.waitForSelector("#sheet", { state: "hidden" });
+    await page.locator('[data-action="sendSheet"]').click();
+    await page.locator("#sendTo").fill(to);
+    await page.locator("#sendAmount").fill("0.000001");
+    await page.locator('form[data-submit="review"] button.primary').click();
+    await shot("review-" + to.slice(2, 6));
+    await page.locator("#confirmSend").click();
+    await page.waitForSelector("#sheetBody .result");
+    await page.waitForTimeout(700);
+    await shot("sent-" + to.slice(2, 6));
+    await page.locator("#sheetBody .result [data-close]").click();
   }
-  await page.locator("#password").fill(pass);
-  await click("generate");
-  const exported = page.waitForEvent("download");
-  await click("downloadKey");
-  const backup = await readFile(await (await exported).path());
-  await page.locator("#backup").setInputFiles({
-    name: "key.json",
-    mimeType: "application/json",
-    buffer: backup,
-  });
-  await page.locator("#password").fill(pass);
-  await click("restore");
+  // 1. Password, keys and fee funding.
+  await page.locator("#pw1").fill(pass);
+  await page.locator("#pw2").fill(pass);
+  await page.locator("#createWallet").click();
+  const fee = (await page.locator("#feeAddress").textContent()).trim();
+  await provider.send("anvil_setBalance", [fee, "0x8ac7230489e80000"]);
+  // 2. The wizard notices the funds and moves on.
+  await page.waitForSelector(".choice", { timeout: 30000 });
+  console.log("Fee funding detected");
   for (const kind of ["Wallet", "Vault"]) {
-    await page.locator('nav a[href="#/create"]').click();
-    await page.locator("#kind").selectOption(kind);
-    await page.locator("#delay").selectOption("0");
-    await click("deploy");
-    assert.match(await page.locator("#feedback").textContent(), /^Deployed /);
-    const address = await page.locator("#address").inputValue();
-    await page.locator('nav a[href="#/payments"]').click();
-    await page.locator("#amount").fill("0.000001");
-    await click("deposit");
-    assert.equal(await provider.getBalance(address), 1000000000000n);
-    await page.locator("#recipient").fill(accounts[1]);
-    const signed = page.waitForEvent("download");
-    await click("sign");
-    const bytes = await readFile(await (await signed).path());
-    const b = JSON.parse(bytes.toString("utf8"));
-    await page.locator("#bundle").setInputFiles({
-      name: "signed.json",
-      mimeType: "application/json",
-      buffer: bytes,
-    });
-    const initial = await provider.getBalance(accounts[1]);
-    await click("submit");
-    assert.match(await page.locator("#feedback").textContent(), /^Confirmed /);
-    if (kind === "Vault") {
-      await page.locator("#request").fill(b.digest);
-      await click("status");
-      await click("execute");
+    await page.locator(`.choice[data-kind="${kind}"]`).click();
+    if (kind === "Vault") await page.locator('[data-delay="0"]').click();
+    await page.waitForTimeout(500);
+    await shot("kind-" + kind);
+    await page.locator("#deploy").click();
+    if (kind === "Wallet") {
+      await page.waitForSelector('[data-action="saveBackup"]');
+      await page.waitForTimeout(500);
+      await shot("backup");
+      const saved = page.waitForEvent("download");
+      await page.locator('[data-action="saveBackup"]').click();
+      const backup = JSON.parse(
+        (await readFile(await (await saved).path())).toString("utf8"),
+      );
+      assert.equal(backup.version, 2);
+      assert.equal(backup.binding.kind, "Wallet");
+      assert.equal(backup.address, getAddress(fee));
+      await page.waitForTimeout(900);
+      await shot("done");
+      await page.locator('[data-action="toDashboard"]').click();
     }
-    assert.equal(
-      await provider.getBalance(accounts[1]),
-      initial + 1000000000000n,
-    );
+    await page.waitForSelector("#balanceValue");
+    const address = await page
+      .locator(".balance-card .addr")
+      .getAttribute("data-copy");
+    const initial = await provider.getBalance(accounts[1]);
+    await sendFromDashboard(accounts[1]);
+    if (kind === "Vault") {
+      const exec = page.locator('.req [data-action="executeReq"]');
+      await exec.waitFor();
+      await page.waitForFunction(
+        () =>
+          !document.querySelector<HTMLButtonElement>(
+            '.req [data-action="executeReq"]',
+          )?.disabled,
+      );
+      await shot("vault-pending");
+      await exec.click();
+      await page.waitForSelector(".requests .empty");
+    }
+    await waitIdle();
+    assert.equal(await provider.getBalance(accounts[1]), initial + amount);
     assert.equal(await provider.getBalance(address), 0n);
-    await page.locator('nav a[href="#/accounts"]').click();
-    await click("activity");
-    assert.match(
-      await page.locator("#history").textContent(),
-      kind === "Vault" ? /WithdrawalExecuted/ : /NativeTransferred/,
+    await page.waitForFunction(
+      (k) =>
+        document
+          .querySelector("#feed")
+          ?.textContent.includes(k === "Vault" ? "Withdrawal sent" : "Sent"),
+      kind,
     );
-    console.log(
-      kind +
-        " UI deployment, deposit, signed export/import, transfer and activity passed",
-    );
+    await page.waitForTimeout(1200);
+    await shot("dashboard-" + kind);
+    console.log(kind + " wizard, top-up, two-key payment and activity passed");
+    if (kind === "Wallet")
+      await page.locator('[data-action="newAccount"]').click();
   }
+  // 3. Lock and unlock with the saved backup.
+  await page.locator("#lockBtn").click();
+  await page.waitForTimeout(500);
+  await shot("unlock");
+  await page.locator("#pwUnlock").fill("wrong password!!");
+  await page.locator("#unlockWallet").click();
+  await page.waitForFunction(() =>
+    document.querySelector("#feedback").textContent.includes("password"),
+  );
+  await page.locator("#pwUnlock").fill(pass);
+  await page.locator("#unlockWallet").click();
+  await page.waitForSelector("#balanceValue");
+  console.log("Lock and unlock passed");
 } finally {
   await browser.close();
   previewServer.httpServer.close();

@@ -35,37 +35,37 @@ try {
     ]);
     await route.fulfill({ contentType: "application/json", body: stdout });
   });
-  await page.goto("http://localhost:14529/#/keys");
+  await page.goto("http://localhost:14529/#/wallet");
   // Test credentials exist only in this temporary browser context.
   const pass = "one-time-browser-test-password";
-  await page.locator("#password").fill(pass);
-  await page.locator("#generate").click();
-  await page.waitForFunction(() =>
-    document.querySelector("#savedKey").textContent.includes("0x"),
-  );
+  await page.locator("#pw1").fill(pass);
+  await page.locator("#pw2").fill(pass);
+  await page.locator("#createWallet").click();
+  await page.waitForSelector("#feeAddress", { timeout: 60000 });
+  console.log("Wallet keys created; funding step shown");
+  await page.locator('nav a[href="#/advanced"]').click();
   const exported = page.waitForEvent("download");
   await page.locator("#downloadKey").click();
   const download = await exported,
     backup = await readFile(await download.path());
+  assert.equal(JSON.parse(backup.toString("utf8")).version, 2);
   console.log("Encrypted backup exported");
+  await page.locator("#lockBtn").click();
   await page.locator("#backup").setInputFiles({
     name: "backup.json",
     mimeType: "application/json",
     buffer: backup,
   });
-  await page.locator("#password").fill("wrong password");
-  await page.locator("#restore").click();
-  await page.waitForFunction(
-    () => !document.querySelector<HTMLButtonElement>("#restore").disabled,
-  );
-  assert(!(await page.locator("#fingerprint").textContent()));
-  await page.locator("#password").fill(pass);
+  await page.locator("#restorePassword").fill("wrong password");
   await page.locator("#restore").click();
   await page.waitForFunction(() =>
-    document.querySelector("#fingerprint").textContent.includes("PQ key"),
+    document.querySelector("#feedback").textContent.includes("password"),
   );
+  assert(await page.locator("#lockBtn").isHidden());
+  await page.locator("#restorePassword").fill(pass);
+  await page.locator("#restore").click();
+  await page.waitForSelector("#lockBtn", { state: "visible" });
   console.log("Backup restored after wrong-password rejection");
-  await page.locator('nav a[href="#/playground"]').click();
   await page.locator("#probe").click();
   await page.waitForFunction(
     () => document.querySelector("#proof").textContent.includes("Arc verified"),
@@ -73,17 +73,24 @@ try {
     { timeout: 90000 },
   );
   console.log("Browser-generated signature verified on Arc Testnet");
-  await page.locator('nav a[href="#/keys"]').click();
-  await page.locator("#lock").click();
-  await page.waitForFunction(
-    () => document.querySelector("#feedback").textContent === "Locked.",
-  );
-  await page.locator('nav a[href="#/playground"]').click();
+  await page.locator("#lockBtn").click();
   await page.locator("#probe").click();
   await page.waitForFunction(() =>
-    document.querySelector("#feedback").textContent.includes("Unlock"),
+    document
+      .querySelector("#feedback")
+      .textContent.includes("Open your wallet"),
   );
   console.log("Signing blocked after lock");
+  // Every static string has a Korean translation.
+  const missing = await page.evaluate(async () => {
+    document.querySelector<HTMLButtonElement>('[data-set-lang="ko"]').click();
+    return [...document.querySelectorAll<HTMLElement>("[data-t]")]
+      .filter((el) => el.dataset.en && el.innerHTML.trim() === el.dataset.en)
+      .map((el) => el.dataset.en)
+      .filter((k) => !/^(Wallet|Vault|Arc PQ Safe)$/.test(k));
+  });
+  assert.deepEqual(missing, []);
+  console.log("Korean translation complete");
 } finally {
   await browser.close();
   srv.httpServer.close();

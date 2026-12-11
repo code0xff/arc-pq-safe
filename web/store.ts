@@ -48,14 +48,24 @@ export const storeAccount = (backup: Backup, downloaded = false) =>
   run("accounts", "readwrite", (s) => {
     s.put({ account: backup.binding.account, backup, downloaded });
   });
-export const savedAccounts = () =>
-  run<SavedAccount[]>("accounts", "readonly", (s) => s.getAll());
+// Backups from older versions (separate browser wallet) are no longer usable.
+export const savedAccounts = async () =>
+  (await run<SavedAccount[]>("accounts", "readonly", (s) => s.getAll())).filter(
+    (a) => a.backup?.version === 2,
+  );
 export const storeKey = (backup: Backup, downloaded = false) =>
   run("keys", "readwrite", (s) => {
     s.put({ publicKey: backup.publicKey, backup, downloaded });
   });
-export const savedKeys = () =>
-  run<SavedKey[]>("keys", "readonly", (s) => s.getAll());
+export const savedKeys = async () =>
+  (await run<SavedKey[]>("keys", "readonly", (s) => s.getAll())).filter(
+    (k) => k.backup?.version === 2,
+  );
+/** Drop an unbound key once an account-bound backup of it exists. */
+export const removeKey = (publicKey: string) =>
+  run("keys", "readwrite", (s) => {
+    s.delete(publicKey);
+  });
 /** Record that a stored backup was downloaded. */
 export async function markDownloaded(kind: "key" | "account", id: string) {
   const store = kind === "key" ? "keys" : "accounts";
