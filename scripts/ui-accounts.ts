@@ -168,7 +168,23 @@ try {
       kind,
     );
     await page.waitForTimeout(1200);
+    await page.locator(".feed-item").first().hover();
+    await page.waitForTimeout(250);
     await shot("dashboard-" + kind);
+    // Periodic refreshes must leave unchanged rows alone (no flicker).
+    const rebuilt = await page.evaluate(async () => {
+      let added = 0;
+      const seen = new MutationObserver((list) => {
+        for (const m of list)
+          for (const n of m.addedNodes) if (n instanceof HTMLLIElement) added++;
+      });
+      for (const id of ["feed", "requests"])
+        seen.observe(document.getElementById(id), { childList: true });
+      await new Promise((r) => setTimeout(r, 9000));
+      seen.disconnect();
+      return added;
+    });
+    assert.equal(rebuilt, 0);
     console.log(kind + " wizard, top-up, two-key payment and activity passed");
     if (kind === "Wallet")
       await page.locator('[data-action="newAccount"]').click();

@@ -16,6 +16,7 @@
     "@noble/post-quantum": "0.5.4",
     "@openzeppelin/contracts": "5.4.0",
     "ethers": "6.17.0",
+    "lucide-static": "1.91.0",
     "solc": "0.8.39",
     "vite": "7.3.8"
   },
