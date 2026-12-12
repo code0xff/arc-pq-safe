@@ -1,3 +1,4 @@
+import { icon, type IconName } from "./icons.ts";
 import type {
   SignedBundle,
   Backup,
@@ -54,7 +55,11 @@ const FAUCET = "https://faucet.circle.com/";
 const EXPLORER = "https://explorer.testnet.arc.io";
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
-const rpc = new JsonRpcProvider(RPC, CHAIN, { staticNetwork: true });
+const rpc = new JsonRpcProvider(RPC, CHAIN, {
+  staticNetwork: true,
+  // Balances are read right after a receipt; never serve a pre-block answer.
+  cacheTimeout: -1,
+});
 const pq = new Contract(
   "0x1800000000000000000000000000000000000004",
   ["function verifySlhDsaSha2128s(bytes,bytes,bytes) view returns(bool)"],
@@ -135,34 +140,6 @@ function lockState() {
   closeSheet();
   decide();
 }
-
-/* ───────────── Icons ───────────── */
-
-const ICON = {
-  key: '<path d="M15 7a4 4 0 1 0-3.9 5L4 19v2h3v-2h2v-2h2l1.1-1.1A4 4 0 0 0 15 7Z"/><circle cx="15.5" cy="7.5" r="1"/>',
-  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
-  coin: '<circle cx="12" cy="12" r="9"/><path d="M14.5 9.5c-.4-.9-1.4-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1.1 0-2.1-.6-2.5-1.5M12 6.5v1.5M12 16v1.5"/>',
-  shield:
-    '<path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z"/><path d="M9 12l2 2 4-4"/>',
-  file: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M12 18v-6M9 15l3 3 3-3"/>',
-  send: '<path d="M12 19V5M5 12l7-7 7 7"/>',
-  receive: '<path d="M12 5v14M19 12l-7 7-7-7"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
-  check: '<path d="M5 12l5 5L20 7"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  bolt: '<path d="M13 3 5 14h6l-1 7 8-11h-6l1-7Z"/>',
-  x: '<path d="M6 6l12 12M18 6 6 18"/>',
-  out: '<path d="M7 17 17 7M8 7h9v9"/>',
-  in: '<path d="M17 7 7 17M16 17H7V8"/>',
-  ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
-  upload:
-    '<path d="M12 15V4M7 9l5-5 5 5"/><path d="M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4"/>',
-  spark:
-    '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
-};
-const icon = (name: keyof typeof ICON, cls = "") =>
-  `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
 
 /* ───────────── Formatting ───────────── */
 
@@ -513,7 +490,7 @@ function stepper(view: View) {
     )
     .join("")}<i class="stepper-bar"></i></ol>`;
 }
-const panel = (iconName: keyof typeof ICON, body: string, cls = "") =>
+const panel = (iconName: IconName, body: string, cls = "") =>
   `<div class="panel ${cls}"><div class="panel-icon">${icon(iconName)}</div>${body}</div>`;
 
 async function savedEntries() {
@@ -649,7 +626,7 @@ const views: Record<View, () => Promise<string> | string> = {
       L("Verifying the new account", "새 계정 검증"),
     ];
     return panel(
-      "spark",
+      "loader",
       `<h1>${L("Creating your account", "계정을 만드는 중")}</h1>
       <p class="sub">${L("This takes a few seconds.", "몇 초 정도 걸립니다.")}</p>
       <ol class="progress-list">${stages
@@ -879,12 +856,19 @@ async function decide(prefer?: View) {
   if (state.view === "dashboard") await refreshAccount().catch(() => {});
   await render();
 }
+let refreshStarted = 0,
+  refreshApplied = 0;
 async function refreshAccount() {
   const b = state.backup.binding;
+  const turn = ++refreshStarted;
   const [info, gas] = await Promise.all([
     account(b.account),
     rpc.getBalance(state.me.address),
   ]);
+  // A slow poll must not overwrite a newer read or another account.
+  if (turn < refreshApplied || state.backup?.binding?.account !== b.account)
+    return;
+  refreshApplied = turn;
   state.info = info;
   state.gas = gas;
   if (info.isVault && state.delay == null)
@@ -892,6 +876,40 @@ async function refreshAccount() {
 }
 
 /* ───────────── Dashboard live data ───────────── */
+
+/**
+ * Update a list in place. Rows are matched by key, so a periodic refresh only
+ * touches what changed and only rows that are really new animate in.
+ */
+function patchList(list: HTMLElement, rows: { key: string; html: string }[]) {
+  const first = !list.dataset.filled;
+  const animate = !first || !!list.closest(".view.enter");
+  list.dataset.filled = "true";
+  const old = new Map<string, HTMLElement>();
+  for (const el of [...list.children] as HTMLElement[]) {
+    const key = el.dataset.key;
+    if (key && rows.some((r) => r.key === key)) old.set(key, el);
+    else el.remove();
+  }
+  rows.forEach(({ key, html }, n) => {
+    const found = old.get(key);
+    if (found && rowHtml.get(found) === html) return;
+    const box = document.createElement("template");
+    box.innerHTML = html.trim();
+    const next = box.content.firstElementChild as HTMLElement;
+    if (found) {
+      found.innerHTML = next.innerHTML;
+      rowHtml.set(found, html);
+      return;
+    }
+    next.dataset.key = key;
+    if (animate) next.classList.add("fresh");
+    if (first) next.dataset.n = String(Math.min(n, 10));
+    rowHtml.set(next, html);
+    list.insertBefore(next, list.children[n] ?? null);
+  });
+}
+const rowHtml = new WeakMap<HTMLElement, string>();
 
 async function loadFeed() {
   const a = state.info;
@@ -913,22 +931,32 @@ async function loadFeed() {
         executed: L("Withdrawal sent", "출금 완료"),
         cancelled: L("Withdrawal cancelled", "출금 취소"),
       })[i.kind];
-    feed.innerHTML = items.length
-      ? items
-          .slice(0, 30)
-          .map(
-            (
-              i,
-              n,
-            ) => `<li class="feed-item k-${i.kind}" data-n="${Math.min(n, 10)}">
+    const seen = new Map<string, number>();
+    const rows = items.slice(0, 30).map((i) => {
+      const base = [i.kind, i.tx, i.who, i.amount].join(":");
+      const copy = seen.get(base) ?? 0;
+      seen.set(base, copy + 1);
+      return {
+        key: base + ":" + copy,
+        html: `<li class="feed-item k-${i.kind}">
           <span class="feed-icon">${icon(i.kind === "in" ? "in" : i.kind === "cancelled" ? "x" : i.kind === "queued" ? "clock" : "out")}</span>
           <span class="feed-main"><b>${label(i)}</b><small>${i.who ? short(i.who) + " · " : ""}${ago(i.time)}</small></span>
-          ${i.amount ? `<span class="feed-amt">${i.kind === "in" ? "+" : i.kind === "queued" ? "" : "−"}${usdc(BigInt(i.amount))}</span>` : ""}
+          <span class="feed-amt">${i.amount ? (i.kind === "in" ? "+" : i.kind === "queued" ? "" : "−") + usdc(BigInt(i.amount)) : ""}</span>
           <a class="feed-link" href="${EXPLORER}/tx/${i.tx}" target="_blank" rel="noreferrer" aria-label="${L("View transaction", "거래 보기")}">${icon("ext")}</a>
         </li>`,
-          )
-          .join("")
-      : `<li class="empty">${icon("spark")}<span>${L("No activity yet. Add funds to get started.", "아직 활동이 없습니다. 충전해서 시작하세요.")}</span></li>`;
+      };
+    });
+    patchList(
+      feed,
+      rows.length
+        ? rows
+        : [
+            {
+              key: "empty",
+              html: `<li class="empty">${icon("history")}<span>${L("No activity yet. Add funds to get started.", "아직 활동이 없습니다. 충전해서 시작하세요.")}</span></li>`,
+            },
+          ],
+    );
   }
   if (a.isVault) await renderRequests(a);
 }
@@ -939,12 +967,12 @@ async function renderRequests(a: Info) {
     local.get<Req[]>(reqKey(a.addr), []),
   );
   if (!document.body.contains(list)) return;
-  list.innerHTML = reqs.length
-    ? reqs
-        .map(
-          (
-            r,
-          ) => `<li class="req" data-id="${r.id}" data-after="${r.executeAfter}" data-expires="${r.expiresAt}">
+  patchList(
+    list,
+    reqs.length
+      ? reqs.map((r) => ({
+          key: r.id,
+          html: `<li class="req" data-id="${r.id}" data-after="${r.executeAfter}" data-expires="${r.expiresAt}">
         <div class="req-main"><b>${usdc(BigInt(r.amount))} USDC</b><small>→ ${short(r.recipient)}</small></div>
         <div class="req-time"><span class="ring"><i></i></span><em></em></div>
         <div class="req-actions">
@@ -952,9 +980,14 @@ async function renderRequests(a: Info) {
           <button class="ghost sm" data-action="cancelReq" data-id="${r.id}">${L("Cancel", "취소")}</button>
         </div>
       </li>`,
-        )
-        .join("")
-    : `<li class="empty">${icon("check")}<span>${L("Nothing waiting.", "대기 중인 출금이 없습니다.")}</span></li>`;
+        }))
+      : [
+          {
+            key: "empty",
+            html: `<li class="empty">${icon("check")}<span>${L("Nothing waiting.", "대기 중인 출금이 없습니다.")}</span></li>`,
+          },
+        ],
+  );
   tickRequests();
 }
 function tickRequests() {
@@ -1045,7 +1078,7 @@ function sendForm() {
     <label><span>${L("To", "받는 주소")}</span><input id="sendTo" class="mono" placeholder="0x…" autocomplete="off" required></label>
     <label><span>${L("Amount", "금액")}</span><div class="amount"><input id="sendAmount" class="mono" inputmode="decimal" placeholder="0.00" required><span>USDC</span><button type="button" class="mini-btn" data-action="max">${L("Max", "전액")}</button></div></label>
     <p class="hint">${L("Available", "보낼 수 있는 금액")}: ${usdc(a.balance, 6)} USDC</p>
-    ${a.isVault ? `<p class="note">${icon("clock")}${L("Vault: the payment waits ", "Vault: 결제가 ")}${delayLabel(state.delay ?? 0n)}${L(" before it can be sent. You can cancel until then.", " 동안 대기한 뒤 보낼 수 있습니다. 그 전에 취소할 수 있습니다.")}</p>` : ""}
+    ${a.isVault && state.delay ? `<p class="note">${icon("clock")}${L("Vault: the payment waits ", "Vault: 결제가 ")}${delayLabel(state.delay ?? 0n)}${L(" before it can be sent. You can cancel until then.", " 동안 대기한 뒤 보낼 수 있습니다. 그 전에 취소할 수 있습니다.")}</p>` : ""}
     <button class="primary lg block">${L("Review", "확인")}</button>
   </form>`;
 }

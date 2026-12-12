@@ -97,7 +97,7 @@ body {
 svg {
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.5;
+  stroke-width: 1.75;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -1357,6 +1357,7 @@ nav {
 }
 
 .features li {
+  align-content: start;
   gap: 8px;
   padding: 22px;
   transition:
@@ -1591,7 +1592,7 @@ nav {
 }
 
 .panel.busy .panel-icon .ic {
-  animation: spin 3s linear infinite;
+  animation: spin 1s linear infinite;
 }
 
 .form {
@@ -2304,11 +2305,22 @@ a.mini .ic {
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 12px;
-  padding: 10px 4px;
+  padding: 10px 12px;
   border-radius: 10px;
+  transition: background-color 160ms var(--ease);
+}
+
+/* Rows bleed into the card padding so their content lines up with the title. */
+.feed {
+  width: calc(100% + 24px);
+  margin: 0 -12px;
+}
+
+/* Only rows that just appeared animate; periodic refreshes must not. */
+.feed-item.fresh,
+.req.fresh {
   animation: rise 400ms var(--ease) both;
   animation-delay: calc(var(--n, 0) * 40ms);
-  transition: background-color 160ms var(--ease);
 }
 
 .feed-item[data-n="1"] {
@@ -2399,6 +2411,8 @@ a.mini .ic {
 }
 
 .feed-link {
+  display: grid;
+  place-items: center;
   color: var(--muted);
   opacity: 0;
   transition: opacity 160ms var(--ease);
@@ -2407,6 +2421,13 @@ a.mini .ic {
 .feed-item:hover .feed-link,
 .feed-link:focus-visible {
   opacity: 1;
+}
+
+/* No hover on touch screens: keep the link visible. */
+@media (hover: none) {
+  .feed-link {
+    opacity: 1;
+  }
 }
 
 .feed-link .ic {
@@ -2442,7 +2463,6 @@ a.mini .ic {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px 12px;
   padding: 12px 0;
-  animation: rise 400ms var(--ease) both;
   --p: 0;
 }
 
