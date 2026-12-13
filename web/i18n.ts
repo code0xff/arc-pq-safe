@@ -21,8 +21,8 @@ const KO: Record<string, string> = {
   "The contract checks an EIP-712 ECDSA signature and an SLH-DSA-SHA2-128s signature over the same payment. One alone moves nothing.":
     "컨트랙트가 같은 결제에 대한 EIP-712 ECDSA 서명과 SLH-DSA-SHA2-128s 서명을 모두 확인합니다. 하나만으로는 아무것도 옮길 수 없습니다.",
   "Wallet or Vault": "Wallet 또는 Vault",
-  "A Wallet pays out immediately. A Vault holds each withdrawal for a delay you choose, so you can cancel it in time.":
-    "Wallet은 바로 송금합니다. Vault는 출금마다 정해 둔 시간만큼 기다리므로, 그 사이에 취소할 수 있습니다.",
+  "A Wallet pays out immediately. A Vault holds each withdrawal for a delay, so you can cancel it or move everything to your recovery address.":
+    "Wallet은 바로 송금합니다. Vault는 출금마다 대기 시간을 두므로, 그 사이에 취소하거나 전액을 복구 주소로 옮길 수 있습니다.",
   "No extension, no server": "확장 프로그램도, 서버도 없이",
   "Nothing to install. A static page talks straight to Arc, and your keys never leave this browser unencrypted.":
     "설치할 것이 없습니다. 정적 페이지가 Arc와 직접 통신하고, 키는 암호화되지 않은 채로 브라우저 밖에 나가지 않습니다.",
@@ -133,6 +133,14 @@ const MSG: Record<string, string> = {
   "Withdrawal queued.": "출금을 요청했습니다.",
   "Withdrawal executed.": "출금을 실행했습니다.",
   "Withdrawal cancelled.": "출금을 취소했습니다.",
+  "Choose an address that uses different keys.":
+    "이 지갑과 다른 키를 쓰는 주소를 입력하세요.",
+  "This is already the recovery address.":
+    "이미 복구 주소로 설정되어 있습니다.",
+  "Recovery address change requested.": "복구 주소 변경을 요청했습니다.",
+  "Recovery address change cancelled.": "복구 주소 변경을 취소했습니다.",
+  "Recovery address updated.": "복구 주소를 바꿨습니다.",
+  "Moved to your recovery address.": "전액을 복구 주소로 옮겼습니다.",
   "Moved to your account.": "계정으로 옮겼습니다.",
   "insufficient funds for intrinsic transaction cost":
     "수수료로 쓸 USDC가 부족합니다.",

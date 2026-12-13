@@ -90,6 +90,14 @@ try {
   };
   const waitIdle = () =>
     page.waitForFunction(() => !document.querySelector("[data-loading]"));
+  // Move both the chain and the page clock past the Vault delay.
+  let offset = 0;
+  const passHour = async () => {
+    offset += 3700;
+    await provider.send("evm_increaseTime", [3700]);
+    await provider.send("evm_mine", []);
+    await page.clock.setSystemTime(Date.now() + offset * 1000);
+  };
   async function sendFromDashboard(to: string) {
     await page.locator('[data-action="topupSheet"]').click();
     await page.locator("#topupAmount").fill("0.000001");
@@ -118,7 +126,18 @@ try {
   console.log("Fee funding detected");
   for (const kind of ["Wallet", "Vault"]) {
     await page.locator(`.choice[data-kind="${kind}"]`).click();
-    if (kind === "Vault") await page.locator('[data-delay="0"]').click();
+    if (kind === "Vault") {
+      assert.equal(await page.locator("[data-delay]").count(), 2);
+      // The signing address itself is refused as a recovery address.
+      await page.locator("#recoveryInput").fill(fee);
+      await page.locator("#deploy").click();
+      await page.waitForFunction(() =>
+        document
+          .querySelector("#feedback")
+          .textContent.includes("different keys"),
+      );
+      await page.locator("#recoveryInput").fill(getAddress(accounts[2]));
+    }
     await page.waitForTimeout(500);
     await shot("kind-" + kind);
     await page.locator("#deploy").click();
@@ -147,6 +166,10 @@ try {
     if (kind === "Vault") {
       const exec = page.locator('.req [data-action="executeReq"]');
       await exec.waitFor();
+      assert(await exec.isDisabled());
+      await page.waitForTimeout(800);
+      await shot("vault-waiting");
+      await passHour();
       await page.waitForFunction(
         () =>
           !document.querySelector<HTMLButtonElement>(
@@ -189,7 +212,49 @@ try {
     if (kind === "Wallet")
       await page.locator('[data-action="newAccount"]').click();
   }
-  // 3. Lock and unlock with the saved backup.
+  // 3. Change the recovery address, cancel it, change it again and apply it.
+  const change = async () => {
+    await page.locator('[data-action="recoverySheet"]').click();
+    await page.locator("#newRecovery").fill(getAddress(accounts[3]));
+    await page.locator('form[data-submit="changeRecovery"] .primary').click();
+    await page.waitForSelector("#sheet", { state: "hidden" });
+    await page.waitForSelector(".recovery-next");
+  };
+  await change();
+  assert(await page.locator('[data-action="applyRecovery"]').isDisabled());
+  await page.waitForTimeout(500);
+  await shot("recovery-change");
+  await page.locator('[data-action="cancelRecovery"]').click();
+  await page.waitForSelector(".recovery-next", { state: "detached" });
+  await change();
+  await passHour();
+  await page
+    .locator('[data-action="applyRecovery"]:not([disabled])')
+    .click({ timeout: 30000 });
+  await page.waitForSelector(".recovery-next", { state: "detached" });
+  // 4. The emergency exit moves the whole balance there at once.
+  const rescued = await provider.getBalance(accounts[3]);
+  await page.locator('[data-action="topupSheet"]').click();
+  await page.locator("#topupAmount").fill("2.5");
+  await page.locator("#topupBtn").click();
+  await page.waitForSelector("#sheet", { state: "hidden" });
+  await waitIdle();
+  await page.locator('[data-action="evacuateSheet"]').click();
+  await page.waitForTimeout(500);
+  await shot("evacuate");
+  await page.locator("#confirmEvacuate").click();
+  await page.waitForSelector("#sheet", { state: "hidden" });
+  assert.equal(
+    (await provider.getBalance(accounts[3])) - rescued,
+    2500000000000000000n,
+  );
+  await page.waitForFunction(() =>
+    document
+      .querySelector("#feed")
+      ?.textContent.includes("Moved to recovery address"),
+  );
+  console.log("Recovery change and emergency exit passed");
+  // 5. Lock and unlock with the saved backup.
   await page.locator("#lockBtn").click();
   await page.waitForTimeout(500);
   await shot("unlock");

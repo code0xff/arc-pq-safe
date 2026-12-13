@@ -12,6 +12,7 @@ import {
   Contract,
   ContractFactory,
   formatEther,
+  ZeroAddress,
   parseEther,
   randomBytes,
   keccak256,
@@ -30,7 +31,8 @@ import {
 import factoryArtifact from "../generated/PQAccountFactory.json";
 import wallet from "../generated/PQWallet.json";
 import vault from "../generated/PQVault.json";
-import { CHAIN, typed, digest, RPC } from "./sdk.ts";
+import legacy from "./legacy.json";
+import { CHAIN, typed, digest, RPC, type Action } from "./sdk.ts";
 import { WorkerSigner } from "./signer.ts";
 import { t, L, applyLang, initialLang, getLang, type Lang } from "./i18n.ts";
 
@@ -118,12 +120,14 @@ const state: {
   shown?: View;
   kind: "Wallet" | "Vault";
   delayChoice: string;
+  recoveryInput: string;
   stage: number;
   newAccount: boolean;
 } = {
   view: "welcome",
   kind: "Wallet",
   delayChoice: "3600",
+  recoveryInput: "",
   stage: 0,
   newAccount: false,
 };
@@ -182,6 +186,7 @@ function ago(ts?: number) {
 
 /* ───────────── Chain helpers ───────────── */
 
+type Recovery = { address?: string; next?: string; after: number };
 async function account(addrText: string) {
   const addr = getAddress(addrText.trim());
   const c = new Contract(addr, vault.abi, rpc);
@@ -194,18 +199,36 @@ async function account(addrText: string) {
   // Compare the runtime with the compiler output, masking only immutable values.
   const code = (await rpc.getCode(addr)).slice(2).toLowerCase();
   const { default: templates } = await import("../generated/templates.json");
-  const matches = Object.entries(templates).filter(([, t]) => {
-    if (t.code.length !== code.length) return false;
-    let masked = code;
-    for (const { start, length } of t.refs)
-      masked =
-        masked.slice(0, start * 2) +
-        "0".repeat(length * 2) +
-        masked.slice((start + length) * 2);
-    return masked === t.code;
-  });
-  if (matches.length !== 1) throw Error("Unknown account implementation.");
-  const isVault = matches[0][0] === "PQVault";
+  const mask = (starts: number[]) =>
+    starts.reduce(
+      (s, i) => s.slice(0, i * 2) + "0".repeat(64) + s.slice(i * 2 + 64),
+      code,
+    );
+  const known = Object.entries(templates).find(
+    ([, t]) =>
+      t.code.length === code.length &&
+      mask(t.refs.map((r) => r.start)) === t.code,
+  );
+  // Accounts created before Vaults had a recovery address.
+  const old = Object.entries(legacy).find(
+    ([, t]) =>
+      t.size * 2 === code.length && keccak256("0x" + mask(t.refs)) === t.hash,
+  );
+  if (!known && !old) throw Error("Unknown account implementation.");
+  const isVault = (known ?? old)[0] === "PQVault";
+  let recovery: Recovery | undefined;
+  if (isVault && known) {
+    const [address, next, after] = await Promise.all([
+      c.recoveryAddress(),
+      c.pendingRecovery(),
+      c.recoveryChangeAfter(),
+    ]);
+    recovery = {
+      address: address === ZeroAddress ? undefined : address,
+      next: next === ZeroAddress ? undefined : next,
+      after: Number(after),
+    };
+  }
   return {
     addr,
     owner: owner as string,
@@ -213,6 +236,8 @@ async function account(addrText: string) {
     balance: balance as bigint,
     nonce: nonce as bigint,
     isVault,
+    /** Undefined for Wallets and for Vaults from before this feature. */
+    recovery,
     c: new Contract(addr, isVault ? vault.abi : wallet.abi, rpc),
   };
 }
@@ -240,16 +265,13 @@ function current() {
   return state.backup.binding.account;
 }
 /** Sign an action with both keys and check it against the live contract. */
-async function buildBundle(
-  action: "Transfer" | "QueueWithdrawal" | "CancelWithdrawal",
-  fields: Record<string, string>,
-) {
+async function buildBundle(action: Action, fields: Record<string, string>) {
   const a = await account(current());
   if (a.key !== state.me.publicKey || a.owner !== state.me.address)
     throw Error("Account binding mismatch");
   const v: Record<string, string> = {
     ...fields,
-    nonce: a.nonce.toString(),
+    ...(action === "Evacuate" ? {} : { nonce: a.nonce.toString() }),
     keyEpoch: "0",
     deadline: String((await rpc.getBlock("latest")).timestamp + 900),
   };
@@ -305,12 +327,16 @@ async function prepare(b: SignedBundle, a: Info) {
     CancelWithdrawal: "cancelWithdrawal",
     QueueWithdrawal: "queueWithdrawal",
     Transfer: "transferNative",
+    ChangeRecovery: "changeRecovery",
+    Evacuate: "evacuate",
   };
   const fn = a.c.getFunction(methods[b.action]);
-  const args =
-    b.action === "CancelWithdrawal"
-      ? [v.requestId, v.nonce, v.keyEpoch, v.deadline, b.ec, b.pq]
-      : [v, b.ec, b.pq];
+  const head = {
+    CancelWithdrawal: [v.requestId, v.nonce, v.keyEpoch, v.deadline],
+    ChangeRecovery: [v.recoveryAddress, v.nonce, v.keyEpoch, v.deadline],
+    Evacuate: [v.recoveryAddress, v.keyEpoch, v.deadline],
+  }[b.action] ?? [v];
+  const args = [...head, b.ec, b.pq];
   await fn.staticCall(...args);
   return { method: methods[b.action], args };
 }
@@ -332,7 +358,14 @@ type Req = {
   expiresAt: number;
 };
 type Item = {
-  kind: "in" | "out" | "queued" | "executed" | "cancelled";
+  kind:
+    | "in"
+    | "out"
+    | "queued"
+    | "executed"
+    | "cancelled"
+    | "evacuated"
+    | "recovery";
   amount?: string;
   who?: string;
   tx: string;
@@ -434,6 +467,19 @@ async function scan(a: Info) {
       });
     else if (e.name === "WithdrawalCancelled")
       items.push({ ...base, kind: "cancelled" });
+    else if (e.name === "Evacuated")
+      items.push({
+        ...base,
+        kind: "evacuated",
+        amount: e.args.amount.toString(),
+        who: e.args.recoveryAddress,
+      });
+    else if (e.name === "RecoveryChanged" || e.name === "RecoveryChangeQueued")
+      items.push({
+        ...base,
+        kind: "recovery",
+        who: e.args.recoveryAddress,
+      });
   }
   const missing = [
     ...new Set(items.filter((i) => !i.time).map((i) => i.block)),
@@ -608,13 +654,20 @@ const views: Record<View, () => Promise<string> | string> = {
           <span>${L("Withdrawals wait for a delay. You can cancel in time.", "출금이 정해진 시간만큼 기다립니다. 그 사이에 취소할 수 있습니다.")}</span>
         </button>
       </div>
-      <div class="segment ${state.kind === "Vault" ? "" : "collapsed"}" role="radiogroup" aria-label="${L("Delay", "대기 시간")}">
-        ${["0", "3600", "86400"]
+      <div class="vault-options ${state.kind === "Vault" ? "" : "collapsed"}" ${state.kind === "Vault" ? "" : "inert"}>
+      <div class="segment" role="radiogroup" aria-label="${L("Delay", "대기 시간")}">
+        ${["3600", "86400"]
           .map(
             (d) =>
               `<button type="button" role="radio" aria-checked="${state.delayChoice === d}" data-action="delay" data-delay="${d}">${delayLabel(d)}</button>`,
           )
           .join("")}
+      </div>
+      <label><span>${L("Recovery address (optional)", "복구 주소 (선택)")}</span><input id="recoveryInput" class="mono" placeholder="0x…" autocomplete="off" value="${esc(state.recoveryInput)}"></label>
+      <p class="hint">${L(
+        "In an emergency, the whole balance can go to this address without waiting. Use an address whose keys you keep somewhere else. You can set it later, but that takes the delay above.",
+        "비상시 전액을 대기 없이 이 주소로 옮길 수 있습니다. 키를 다른 곳에 보관하는 주소를 쓰세요. 나중에 설정할 수도 있지만 위의 대기 시간이 걸립니다.",
+      )}</p>
       </div>
       <button class="primary lg block" id="deploy" data-action="deploy">${L("Create account", "계정 만들기")}</button>
       ${state.newAccount ? `<button class="link" data-action="cancelNew">${L("Cancel", "취소")}</button>` : ""}`,
@@ -717,6 +770,7 @@ async function dashboard() {
         <h2>${L("Pending withdrawals", "대기 중인 출금")}</h2>
         <ul class="requests" id="requests"><li class="skeleton"></li></ul>
       </div>
+      ${a?.recovery ? `<div class="card recovery" id="recoveryCard">${recoveryCard(a)}</div>` : ""}
       <div class="card security">
         <h2>${L("Security", "보안")}</h2>
         <ul class="sec-list">
@@ -734,6 +788,33 @@ async function dashboard() {
       <ul class="feed" id="feed"><li class="skeleton"></li><li class="skeleton"></li><li class="skeleton"></li></ul>
     </div>
   </div>`;
+}
+
+function recoveryCard(a: Info) {
+  const r = a.recovery;
+  const ready = Date.now() / 1000 >= r.after;
+  const when = new Date(r.after * 1000).toLocaleString(
+    getLang() === "ko" ? "ko-KR" : "en-US",
+    { dateStyle: "medium", timeStyle: "short" },
+  );
+  return `<h2>${L("Emergency exit", "비상 탈출")}</h2>
+    ${
+      r.address
+        ? `<p>${L("Sends the whole balance to your recovery address without waiting.", "전액을 대기 없이 복구 주소로 보냅니다.")}</p>
+    <button class="addr small" data-copy="${r.address}">${short(r.address)} ${icon("copy")}${icon("check", "done")}</button>`
+        : `<p>${L("No recovery address yet. If your keys are stolen, you can only cancel withdrawals one by one.", "복구 주소가 없습니다. 키를 도난당하면 출금을 하나씩 취소하는 수밖에 없습니다.")}</p>`
+    }
+    ${
+      r.next
+        ? `<div class="recovery-next" role="alert"><p>${L("Changing to", "변경 예정")} <b class="mono">${short(r.next)}</b><br>${ready ? L("Ready to apply.", "적용할 수 있습니다.") : L("Can be applied from ", "적용 가능: ") + when}</p>
+      <p>${L("Not you? Use the emergency exit or cancel now.", "직접 요청한 것이 아니라면 지금 바로 비상 탈출을 하거나 취소하세요.")}</p>
+      <div class="actions"><button class="sm" data-action="applyRecovery" ${ready ? "" : "disabled"}>${L("Apply", "적용")}</button><button class="ghost sm" data-action="cancelRecovery">${L("Cancel change", "변경 취소")}</button></div></div>`
+        : ""
+    }
+    <div class="actions">
+      ${r.address ? `<button class="danger" data-action="evacuateSheet">${L("Move everything", "전액 옮기기")}</button>` : ""}
+      <button class="${r.address ? "ghost" : ""}" data-action="recoverySheet">${r.address ? L("Change", "변경") : L("Set recovery address", "복구 주소 설정")}</button>
+    </div>`;
 }
 
 let rendering = Promise.resolve();
@@ -791,11 +872,16 @@ function afterRender(view: View) {
     };
   }
   if (view === "unlock") input("pwUnlock").focus();
+  if (view === "kind") {
+    const r = input("recoveryInput");
+    r.oninput = () => (state.recoveryInput = r.value);
+  }
   if (view === "done") burst();
   if (view === "dashboard") {
     const sw = document.getElementById("switchAccount") as HTMLSelectElement;
     if (sw) sw.onchange = () => switchAccount(sw.value);
     countUp($("balanceValue"));
+    if (state.info?.recovery) recoveryHtml = recoveryCard(state.info);
     loadFeed();
   }
 }
@@ -930,6 +1016,8 @@ async function loadFeed() {
         queued: L("Withdrawal requested", "출금 요청"),
         executed: L("Withdrawal sent", "출금 완료"),
         cancelled: L("Withdrawal cancelled", "출금 취소"),
+        evacuated: L("Moved to recovery address", "복구 주소로 이동"),
+        recovery: L("Recovery address change", "복구 주소 변경"),
       })[i.kind];
     const seen = new Map<string, number>();
     const rows = items.slice(0, 30).map((i) => {
@@ -939,7 +1027,7 @@ async function loadFeed() {
       return {
         key: base + ":" + copy,
         html: `<li class="feed-item k-${i.kind}">
-          <span class="feed-icon">${icon(i.kind === "in" ? "in" : i.kind === "cancelled" ? "x" : i.kind === "queued" ? "clock" : "out")}</span>
+          <span class="feed-icon">${icon(i.kind === "in" ? "in" : i.kind === "cancelled" ? "x" : i.kind === "queued" ? "clock" : i.kind === "evacuated" || i.kind === "recovery" ? "shield" : "out")}</span>
           <span class="feed-main"><b>${label(i)}</b><small>${i.who ? short(i.who) + " · " : ""}${ago(i.time)}</small></span>
           <span class="feed-amt">${i.amount ? (i.kind === "in" ? "+" : i.kind === "queued" ? "" : "−") + usdc(BigInt(i.amount)) : ""}</span>
           <a class="feed-link" href="${EXPLORER}/tx/${i.tx}" target="_blank" rel="noreferrer" aria-label="${L("View transaction", "거래 보기")}">${icon("ext")}</a>
@@ -1015,6 +1103,7 @@ function tickRequests() {
     exec.disabled = !ready;
   });
 }
+let recoveryHtml = "";
 setInterval(tickRequests, 1000);
 setInterval(async () => {
   if (document.hidden || !state.me) return;
@@ -1044,6 +1133,15 @@ setInterval(async () => {
       }
       const g = document.getElementById("gasValue");
       if (g) g.innerHTML = `${usdc(state.gas, 4)} <small>USDC</small>`;
+      const card = document.getElementById("recoveryCard");
+      if (
+        card &&
+        state.info.recovery &&
+        !card.querySelector("[data-loading]")
+      ) {
+        const html = recoveryCard(state.info);
+        if (recoveryHtml !== html) card.innerHTML = recoveryHtml = html;
+      }
       loadFeed();
     }
   } catch {
@@ -1088,6 +1186,20 @@ function readAmount(id: string) {
   const wei = parseEther(v);
   if (wei <= 0n) throw Error("Enter an amount.");
   return wei;
+}
+/** A recovery address must not depend on the keys it is meant to replace. */
+async function readRecovery(text: string) {
+  if (!isAddress(text.trim())) throw Error("Enter a valid address.");
+  const addr = getAddress(text.trim());
+  if (addr === ZeroAddress) throw Error("Enter a valid address.");
+  const own = (await savedAccounts()).some(
+    (x) =>
+      getAddress(x.account) === addr &&
+      x.backup.publicKey === state.me.publicKey,
+  );
+  if (addr === state.me.address || own)
+    throw Error("Choose an address that uses different keys.");
+  return addr;
 }
 let draft: { to: string; amount: bigint } | undefined;
 
@@ -1214,8 +1326,11 @@ const appActions: Record<
       .querySelectorAll(".choice")
       .forEach((c) => c.setAttribute("aria-checked", String(c === el)));
     app
-      .querySelector(".segment")
+      .querySelector(".vault-options")
       .classList.toggle("collapsed", state.kind !== "Vault");
+    app
+      .querySelector(".vault-options")
+      .toggleAttribute("inert", state.kind !== "Vault");
   },
   delay: (el) => {
     state.delayChoice = el.dataset.delay;
@@ -1229,7 +1344,11 @@ const appActions: Record<
       owner = state.me.address,
       key = state.me.publicKey,
       isVault = state.kind === "Vault",
-      delay = isVault ? BigInt(state.delayChoice) : 0n;
+      delay = isVault ? BigInt(state.delayChoice) : 0n,
+      recovery =
+        isVault && state.recoveryInput.trim()
+          ? await readRecovery(state.recoveryInput)
+          : ZeroAddress;
     const stage = async (n: number) => {
       state.stage = n;
       await render();
@@ -1242,14 +1361,16 @@ const appActions: Record<
       let r, addr: string;
       const factoryAddress = getAddress(
         import.meta.env.VITE_FACTORY_ADDRESS ||
-          "0xf8d98E42A10ce9436F3fa5b05d67BE522910Df27",
+          "0xaaA03f66165B52275Ae423a091ba3e9F32E1AA58",
       );
       const factoryCode = await rpc.getCode(factoryAddress);
       if (factoryCode !== "0x" || import.meta.env.VITE_FACTORY_ADDRESS) {
         if (keccak256(factoryCode) !== factoryArtifact.runtimeHash)
           throw Error("Factory runtime mismatch");
         const factory = new Contract(factoryAddress, factoryArtifact.abi, s);
-        r = await receipt(await factory.create(owner, key, isVault, delay));
+        r = await receipt(
+          await factory.create(owner, key, isVault, delay, recovery),
+        );
         const ev = r.logs
           .filter(
             (l) => l.address.toLowerCase() === factoryAddress.toLowerCase(),
@@ -1264,7 +1385,7 @@ const appActions: Record<
           artifact.abi,
           artifact.bytecode,
           s,
-        ).deploy(owner, key, ...(isVault ? [delay] : []));
+        ).deploy(owner, key, ...(isVault ? [delay, recovery] : []));
         r = await receipt(c.deploymentTransaction());
         addr = await c.getAddress();
       }
@@ -1274,7 +1395,9 @@ const appActions: Record<
         a.key !== key ||
         a.owner !== owner ||
         a.isVault !== isVault ||
-        (isVault && (await a.c.withdrawalDelay()) !== delay)
+        (isVault &&
+          ((await a.c.withdrawalDelay()) !== delay ||
+            (a.recovery?.address ?? ZeroAddress) !== recovery))
       )
         throw Error("Deployment metadata mismatch");
       const backup = await work("bind", {
@@ -1296,6 +1419,7 @@ const appActions: Record<
       await new Promise((ok) => setTimeout(ok, 500));
       const wasNew = state.newAccount;
       state.newAccount = false;
+      state.recoveryInput = "";
       state.view = wasNew ? "dashboard" : "backup";
       if (wasNew) await decide("dashboard");
       else await render();
@@ -1459,6 +1583,74 @@ const appActions: Record<
     await refreshAccount();
     await render();
     return "Withdrawal cancelled.";
+  },
+  recoverySheet: () =>
+    openSheet(
+      L("Recovery address", "복구 주소"),
+      `<p class="sub">${L(
+        "The only address that can receive funds without waiting. Use one whose keys are kept somewhere else, so one theft cannot take both.",
+        "대기 없이 자금을 받을 수 있는 유일한 주소입니다. 한 번에 모두 도난당하지 않도록, 키를 다른 곳에 보관하는 주소를 쓰세요.",
+      )}</p>
+      <form class="form" data-submit="changeRecovery">
+        <label><span>${L("New recovery address", "새 복구 주소")}</span><input id="newRecovery" class="mono" placeholder="0x…" autocomplete="off" required></label>
+        <p class="note">${icon("clock")}${L("The change can be applied after ", "변경은 ")}${delayLabel(state.delay)}${L(". Until then the current setting stays.", " 뒤에 적용할 수 있습니다. 그때까지는 지금 설정이 유지됩니다.")}</p>
+        <button class="primary lg block">${L("Sign and request", "서명하고 요청하기")}</button>
+      </form>`,
+    ),
+  changeRecovery: async () => {
+    const recoveryAddress = await readRecovery(input("newRecovery").value);
+    if (recoveryAddress === state.info.recovery.address)
+      throw Error("This is already the recovery address.");
+    const { b, a } = await buildBundle("ChangeRecovery", { recoveryAddress });
+    await submitBundle(b, a);
+    await refreshAccount();
+    await render();
+    closeSheet();
+    return "Recovery address change requested.";
+  },
+  // Naming the current address cancels the pending change.
+  cancelRecovery: async () => {
+    const { b, a } = await buildBundle("ChangeRecovery", {
+      recoveryAddress: state.info.recovery.address ?? ZeroAddress,
+    });
+    await submitBundle(b, a);
+    await refreshAccount();
+    await render();
+    return "Recovery address change cancelled.";
+  },
+  applyRecovery: async () => {
+    const a = await account(current());
+    await needGas();
+    const fn = (a.c.connect(signer()) as Contract).getFunction("applyRecovery");
+    await fn.staticCall();
+    await receipt(await fn());
+    await refreshAccount();
+    await render();
+    return "Recovery address updated.";
+  },
+  evacuateSheet: () =>
+    openSheet(
+      L("Move everything to safety", "전액을 안전하게 옮기기"),
+      `<div class="review evacuate">
+      <div class="review-amount"><b>${usdc(state.info.balance)}</b><small>USDC</small></div>
+      <dl class="review-list">
+        <div><dt>${L("To", "받는 주소")}</dt><dd class="mono">${state.info.recovery.address}</dd></div>
+        <div><dt>${L("Timing", "도착")}</dt><dd>${L("Immediately", "바로 도착")}</dd></div>
+      </dl>
+      <p class="note">${icon("shield")}${L("If your keys may be stolen, stop using this Vault afterwards and create a new one with new keys.", "키를 도난당했을 수 있다면, 옮긴 뒤 이 Vault를 더 쓰지 말고 새 키로 새로 만드세요.")}</p>
+      <button class="danger lg block" id="confirmEvacuate" data-action="evacuate">${L("Move everything now", "지금 전액 옮기기")}</button>
+    </div>`,
+    ),
+  evacuate: async () => {
+    if (state.info.balance === 0n) throw Error("Not enough balance.");
+    const { b, a } = await buildBundle("Evacuate", {
+      recoveryAddress: state.info.recovery.address,
+    });
+    await submitBundle(b, a);
+    await refreshAccount();
+    await render();
+    closeSheet();
+    return "Moved to your recovery address.";
   },
 };
 

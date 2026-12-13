@@ -73,7 +73,7 @@ const report = {
 };
 for (const vault of [false, true]) {
   const { publicKey, secretKey } = pq.keygen(),
-    action = vault ? "QueueWithdrawal" : "Transfer";
+    action = vault ? "Evacuate" : "Transfer";
   const v = {
     recipient,
     amount: parseEther("0.000001"),
@@ -81,9 +81,12 @@ for (const vault of [false, true]) {
     keyEpoch: 0,
     deadline: Number(block.timestamp) + 3600,
   };
+  const intent: Record<string, string | number | bigint> = vault
+    ? { recoveryAddress: recipient, deadline: v.deadline, keyEpoch: 0 }
+    : v;
   const { domain, types } = typed(account, action),
-    ec = await owner.signTypedData(domain, types, v),
-    sig = pq.sign(getBytes(digest(account, action, v)), secretKey);
+    ec = await owner.signTypedData(domain, types, intent),
+    sig = pq.sign(getBytes(digest(account, action, intent)), secretKey);
   secretKey.fill(0);
   const { data } = await f.getDeployTransaction(
     vault,
@@ -102,7 +105,7 @@ for (const vault of [false, true]) {
     ["address", "uint256", "uint256"],
     raw,
   );
-  if (addr !== account || received !== v.amount || nonce !== 1n)
+  if (addr !== account || received !== v.amount || nonce !== (vault ? 0n : 1n))
     throw Error("Simulation mismatch");
   report.results.push({
     action,

@@ -70,8 +70,19 @@ abstract contract PQAuthorization is EIP712, ReentrancyGuard {
         bytes calldata ec,
         bytes calldata pq
     ) internal returns (bytes32 digest) {
+        require(n == nonce, "Stale intent");
+        digest = verifyIntent(hash, epoch, deadline, ec, pq);
+        ++nonce;
+    }
+    function verifyIntent(
+        bytes32 hash,
+        uint256 epoch,
+        uint256 deadline,
+        bytes calldata ec,
+        bytes calldata pq
+    ) internal view returns (bytes32 digest) {
         require(
-            n == nonce && epoch == keyEpoch && block.timestamp <= deadline,
+            epoch == keyEpoch && block.timestamp <= deadline,
             "Stale intent"
         );
         digest = _hashTypedDataV4(hash);
@@ -80,7 +91,6 @@ abstract contract PQAuthorization is EIP712, ReentrancyGuard {
                 ArcPQVerifier.valid(pqPublicKey, digest, pq),
             "Invalid authorization"
         );
-        ++nonce;
     }
     function approvePayment(
         bytes32 action,
@@ -141,7 +151,20 @@ contract PQVault is PQAuthorization {
         keccak256(
             "CancelWithdrawal(bytes32 requestId,uint256 nonce,uint256 deadline,uint256 keyEpoch)"
         );
+    bytes32 constant CHANGE_RECOVERY =
+        keccak256(
+            "ChangeRecovery(address recoveryAddress,uint256 nonce,uint256 deadline,uint256 keyEpoch)"
+        );
+    bytes32 constant EVACUATE =
+        keccak256(
+            "Evacuate(address recoveryAddress,uint256 deadline,uint256 keyEpoch)"
+        );
     uint256 public immutable withdrawalDelay;
+    /// The only destination that skips the delay. Zero means not set.
+    address public recoveryAddress;
+    address public pendingRecovery;
+    uint256 public recoveryChangeAfter;
+    mapping(bytes32 => bool) public usedEvacuations;
     struct Request {
         address recipient;
         uint256 amount;
@@ -162,16 +185,26 @@ contract PQVault is PQAuthorization {
         uint256 amount
     );
     event WithdrawalCancelled(bytes32 indexed requestId);
+    event RecoveryChangeQueued(
+        address indexed recoveryAddress,
+        uint256 applyAfter
+    );
+    event RecoveryChangeCancelled();
+    event RecoveryChanged(address indexed recoveryAddress);
+    event Evacuated(address indexed recoveryAddress, uint256 amount);
     constructor(
         address signer,
         bytes32 key,
-        uint256 delay
+        uint256 delay,
+        address recovery
     ) PQAuthorization(signer, key) {
+        require(delay == 1 hours || delay == 1 days, "Invalid delay");
         require(
-            delay == 0 || delay == 1 hours || delay == 1 days,
-            "Invalid delay"
+            recovery != signer && recovery != address(this),
+            "Invalid recovery"
         );
         withdrawalDelay = delay;
+        recoveryAddress = recovery;
     }
     function queueWithdrawal(
         Payment calldata p,
@@ -215,6 +248,83 @@ contract PQVault is PQAuthorization {
         delete requests[id];
         emit WithdrawalCancelled(id);
     }
+    /// Queue a new recovery address. It takes effect after the withdrawal delay,
+    /// so stolen keys cannot redirect an evacuation at once. Naming the current
+    /// address cancels a pending change.
+    function changeRecovery(
+        address next,
+        uint256 n,
+        uint256 epoch,
+        uint256 deadline,
+        bytes calldata ec,
+        bytes calldata pq
+    ) external nonReentrant {
+        bool cancel = next == recoveryAddress;
+        require(
+            cancel
+                ? pendingRecovery != address(0)
+                : next != address(0) &&
+                    next != ecdsaSigner &&
+                    next != address(this),
+            "Invalid recovery"
+        );
+        authorize(
+            keccak256(abi.encode(CHANGE_RECOVERY, next, n, deadline, epoch)),
+            n,
+            epoch,
+            deadline,
+            ec,
+            pq
+        );
+        if (cancel) {
+            delete pendingRecovery;
+            delete recoveryChangeAfter;
+            emit RecoveryChangeCancelled();
+        } else {
+            pendingRecovery = next;
+            recoveryChangeAfter = block.timestamp + withdrawalDelay;
+            emit RecoveryChangeQueued(next, recoveryChangeAfter);
+        }
+    }
+    function applyRecovery() external nonReentrant {
+        address next = pendingRecovery;
+        require(
+            next != address(0) && block.timestamp >= recoveryChangeAfter,
+            "Unavailable change"
+        );
+        recoveryAddress = next;
+        delete pendingRecovery;
+        delete recoveryChangeAfter;
+        emit RecoveryChanged(next);
+    }
+    /// Send the whole balance to the recovery address without waiting. The
+    /// intent has no sequential nonce: someone holding the same keys could
+    /// otherwise block it by consuming nonces first.
+    function evacuate(
+        address recovery,
+        uint256 epoch,
+        uint256 deadline,
+        bytes calldata ec,
+        bytes calldata pq
+    ) external nonReentrant {
+        require(
+            recovery != address(0) && recovery == recoveryAddress,
+            "Invalid recovery"
+        );
+        uint256 amount = address(this).balance;
+        require(amount > 0, "Insufficient balance");
+        bytes32 digest = verifyIntent(
+            keccak256(abi.encode(EVACUATE, recovery, deadline, epoch)),
+            epoch,
+            deadline,
+            ec,
+            pq
+        );
+        require(!usedEvacuations[digest], "Stale intent");
+        usedEvacuations[digest] = true;
+        pay(recovery, amount);
+        emit Evacuated(recovery, amount);
+    }
 }
 contract PQAccountFactory {
     event AccountCreated(
@@ -222,17 +332,19 @@ contract PQAccountFactory {
         uint8 accountType,
         address indexed ecdsaSigner,
         bytes32 pqKeyHash,
-        uint256 delay
+        uint256 delay,
+        address recoveryAddress
     );
     function create(
         address signer,
         bytes32 key,
         bool vault,
-        uint256 delay
+        uint256 delay,
+        address recovery
     ) external returns (address account) {
-        if (vault) account = address(new PQVault(signer, key, delay));
+        if (vault) account = address(new PQVault(signer, key, delay, recovery));
         else {
-            require(delay == 0, "Wallet delay");
+            require(delay == 0 && recovery == address(0), "Wallet options");
             account = address(new PQWallet(signer, key));
         }
         emit AccountCreated(
@@ -240,7 +352,8 @@ contract PQAccountFactory {
             vault ? 1 : 0,
             signer,
             keccak256(abi.encodePacked(key)),
-            delay
+            delay,
+            recovery
         );
     }
 }
