@@ -5,7 +5,7 @@ import { Contract, getAddress, keccak256 } from "ethers";
 import { CurlRpcProvider } from "./rpc.ts";
 import { RPC, CHAIN } from "../web/sdk.ts";
 const record = JSON.parse(
-  readFileSync(process.argv[2] || "deployments/1796122965075.json", "utf8"),
+  readFileSync(process.argv[2] || "deployments/1797144150339.json", "utf8"),
 );
 const provider = new CurlRpcProvider(process.env.ARC_TESTNET_RPC_URL || RPC);
 const artifact = (name) =>
@@ -35,7 +35,7 @@ try {
   }
   for (const [name, action, event] of [
     ["PQWallet", "Transfer", "NativeTransferred"],
-    ["PQVault", "ExecuteWithdrawal", "WithdrawalExecuted"],
+    ["PQVault", "Evacuate", "Evacuated"],
   ]) {
     const addr = getAddress(record.accounts[name]),
       c = new Contract(addr, artifact(name).abi, provider);
@@ -46,12 +46,18 @@ try {
       1000000000000n,
     );
     assert.equal(await provider.getBalance(addr, settlement.blockNumber), 0n);
-    assert.equal(await c.nonce({ blockTag: settlement.blockNumber }), 1n);
+    assert.equal(
+      await c.nonce({ blockTag: settlement.blockNumber }),
+      name === "PQVault" ? 2n : 1n,
+    );
     const entry = settlement.logs
       .filter((l) => l.address === addr)
       .map((l) => c.interface.parseLog(l))
       .find((e) => e.name === event);
-    assert.equal(entry.args.recipient, record.gasPayer);
+    assert.equal(
+      name === "PQVault" ? entry.args.recoveryAddress : entry.args.recipient,
+      name === "PQVault" ? record.accounts.PQWallet : record.gasPayer,
+    );
     assert.equal(entry.args.amount, 1000000000000n);
     console.log(name, addr, event, settlement.hash);
   }

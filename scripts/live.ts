@@ -8,6 +8,7 @@ import {
   parseEther,
   getBytes,
   hexlify,
+  ZeroAddress,
 } from "ethers";
 import { slh_dsa_sha2_128s as pq } from "@noble/post-quantum/slh-dsa.js";
 import fs from "node:fs";
@@ -72,9 +73,17 @@ for (const name of ["PQWallet", "PQVault"]) {
   seed.fill(0);
   const key = hexlify(publicKey),
     owner = gas.address;
+  // The Vault evacuates into the Wallet created just before it.
+  const recovery = isVault ? report.accounts["PQWallet"] : ZeroAddress;
   const r = await record(
     "Create " + name,
-    await factory.getFunction("create")(owner, key, isVault, 0),
+    await factory.getFunction("create")(
+      owner,
+      key,
+      isVault,
+      isVault ? 3600 : 0,
+      recovery,
+    ),
   );
   const event = r.logs
     .map((l) => factory.interface.parseLog(l))
@@ -84,45 +93,77 @@ for (const name of ["PQWallet", "PQVault"]) {
   if ((await c.pqPublicKey()) !== key || (await c.ecdsaSigner()) !== owner)
     throw Error("Key mismatch");
   report.accounts[name] = addr;
-  // Complete all signatures before funding. Save the public signed bundle for retry.
-  const action = isVault ? "QueueWithdrawal" : "Transfer",
-    v = {
-      recipient: gas.address,
-      amount: String(amount),
-      nonce: "0",
-      keyEpoch: "0",
-      deadline: String((await rpc.getBlock("latest")).timestamp + 86400),
-    };
-  const hash = digest(addr, action, v),
-    { domain, types } = typed(addr, action);
-  const ec = await gas.signTypedData(domain, types, v),
-    signature = hexlify(pq.sign(getBytes(hash), secretKey));
-  secretKey.fill(0);
-  fs.writeFileSync(
-    path + "." + name + ".bundle.json",
-    JSON.stringify({
+  // Complete all signatures before funding. Save the public signed bundles for retry.
+  const common = {
+    keyEpoch: "0",
+    deadline: String((await rpc.getBlock("latest")).timestamp + 86400),
+  };
+  const payment = { recipient: gas.address, amount: String(amount) };
+  const sign = async (action: string, value: Record<string, string>) => {
+    const hash = digest(addr, action, value),
+      { domain, types } = typed(addr, action);
+    const bundle = {
       version: 1,
       chainId: CHAIN,
       account: addr,
       action,
-      value: v,
+      value,
       digest: hash,
-      ec,
-      pq: signature,
-    }),
-  );
-  await record(
-    "Deposit " + name,
-    await gas.sendTransaction({ to: addr, value: amount }),
-  );
-  if ((await rpc.getBalance(addr)) !== amount)
-    throw Error("Unexpected deposit balance");
-  const fn = isVault ? c.queueWithdrawal : c.transferNative;
-  await fn.staticCall(v, ec, signature);
-  await record(action, await fn(v, ec, signature));
-  if (isVault)
-    await record("ExecuteWithdrawal", await c.executeWithdrawal(hash));
-  if ((await rpc.getBalance(addr)) !== 0n || (await c.nonce()) !== 1n)
+      ec: await gas.signTypedData(domain, types, value),
+      pq: hexlify(pq.sign(getBytes(hash), secretKey)),
+    };
+    fs.writeFileSync(
+      path + "." + name + "." + action + ".bundle.json",
+      JSON.stringify(bundle),
+    );
+    return bundle;
+  };
+  const deposit = async () => {
+    await record(
+      "Deposit " + name,
+      await gas.sendTransaction({ to: addr, value: amount }),
+    );
+    if ((await rpc.getBalance(addr)) !== amount)
+      throw Error("Unexpected deposit balance");
+  };
+  if (!isVault) {
+    const b = await sign("Transfer", { ...payment, nonce: "0", ...common });
+    await deposit();
+    await record("Transfer", await c.transferNative(b.value, b.ec, b.pq));
+  } else {
+    // The delay is one hour, so the run cancels a request and then evacuates.
+    const q = await sign("QueueWithdrawal", {
+      ...payment,
+      nonce: "0",
+      ...common,
+    });
+    const x = await sign("CancelWithdrawal", {
+      requestId: q.digest,
+      nonce: "1",
+      ...common,
+    });
+    const e = await sign("Evacuate", { recoveryAddress: recovery, ...common });
+    await deposit();
+    await record(
+      "QueueWithdrawal",
+      await c.queueWithdrawal(q.value, q.ec, q.pq),
+    );
+    await record(
+      "CancelWithdrawal",
+      await c.cancelWithdrawal(q.digest, 1, 0, x.value.deadline, x.ec, x.pq),
+    );
+    await record(
+      "Evacuate",
+      await c.evacuate(recovery, 0, e.value.deadline, e.ec, e.pq),
+    );
+    if ((await rpc.getBalance(recovery)) !== amount)
+      throw Error("Recovery balance mismatch");
+  }
+  secretKey.fill(0);
+  if (
+    (await rpc.getBalance(addr)) !== 0n ||
+    (await c.nonce()) !== (isVault ? 2n : 1n)
+  )
     throw Error("Settlement mismatch");
 }
 console.log(path);

@@ -59,10 +59,9 @@ async function fund(c) {
   await (await gas.sendTransaction({ to: c.target, value: 1000n })).wait();
 }
 async function intent(c, action, extra) {
-  const n = await c.nonce();
   const value = {
     ...extra,
-    nonce: n,
+    ...(action === "Evacuate" ? {} : { nonce: await c.nonce() }),
     keyEpoch: 0,
     deadline: (await provider.getBlock("latest")).timestamp + 2000,
   };
@@ -126,7 +125,7 @@ test("wallet hybrid authorization, domain separation, replay and atomic failures
   assert.equal(await c.nonce(), 1n);
 });
 test("vault permissionless execution, delay, expiry and cancellation", async () => {
-  const c = await deploy("PQVault", owner.address, key, 3600);
+  const c = await deploy("PQVault", owner.address, key, 3600, ZeroAddress);
   await fund(c);
   async function queue() {
     const p = await intent(c, "QueueWithdrawal", payment());
@@ -167,13 +166,29 @@ test("adapter rejects absent, reverting and noncanonical precompiles", async () 
 
 test("rollback on recipient refusal, exact single execution and factory policy", async () => {
   const factory = await deploy("PQAccountFactory");
-  const r = await (await factory.create(owner.address, key, true, 3600)).wait();
+  const r = await (
+    await factory.create(owner.address, key, true, 3600, recipient)
+  ).wait();
   const created = factory.interface.parseLog(r.logs.at(-1));
   assert.equal(created.args.ecdsaSigner, owner.address);
   assert.equal(created.args.delay, 3600n);
-  await assert.rejects(factory.create.staticCall(owner.address, key, true, 60));
-  await assert.rejects(factory.create.staticCall(ZeroAddress, key, false, 0));
-  const account = await deploy("PQVault", owner.address, key, 0);
+  await assert.rejects(
+    factory.create.staticCall(owner.address, key, true, 60, recipient),
+  );
+  for (const args of [
+    [ZeroAddress, key, false, 0, ZeroAddress],
+    [owner.address, key, true, 0, recipient], // a Vault always has a delay
+    [owner.address, key, true, 3600, owner.address], // recovery needs other keys
+    [owner.address, key, false, 0, recipient],
+  ])
+    await assert.rejects(factory.create.staticCall(...args));
+  const account = await deploy(
+    "PQVault",
+    owner.address,
+    key,
+    3600,
+    ZeroAddress,
+  );
   await fund(account);
   // A receiver with no payable fallback rejects native payment.
   const p = await intent(account, "QueueWithdrawal", {
@@ -181,6 +196,8 @@ test("rollback on recipient refusal, exact single execution and factory policy",
     amount: 1n,
   });
   await (await account.queueWithdrawal(p.value, p.ec, signature)).wait();
+  await provider.send("evm_increaseTime", [3600]);
+  await provider.send("evm_mine", []);
   await assert.rejects(account.executeWithdrawal.staticCall(p.hash));
   assert.equal((await account.requests(p.hash)).amount, 1n);
   assert.equal(await provider.getBalance(account.target), 1000n);
@@ -206,4 +223,95 @@ test("randomized payment values preserve nonce and balances across independent s
     assert.equal(await provider.getBalance(c.target), 1000n - sent);
     assert.equal(await provider.getBalance(recipient), initial + sent);
   }
+});
+
+const mineAfter = async (seconds) => {
+  await provider.send("evm_increaseTime", [seconds]);
+  await provider.send("evm_mine", []);
+};
+const evacuateArgs = ({ value, ec }) =>
+  [
+    value.recoveryAddress,
+    value.keyEpoch,
+    value.deadline,
+    ec,
+    signature,
+  ] as const;
+const changeArgs = ({ value, ec }) =>
+  [
+    value.recoveryAddress,
+    value.nonce,
+    value.keyEpoch,
+    value.deadline,
+    ec,
+    signature,
+  ] as const;
+
+test("evacuation is immediate, fixed to the recovery address and survives nonce races", async () => {
+  const c = await deploy("PQVault", owner.address, key, 86400, recipient);
+  await fund(c);
+  const other = Wallet.createRandom().address;
+  const wrong = await intent(c, "Evacuate", { recoveryAddress: other });
+  await assert.rejects(c.evacuate.staticCall(...evacuateArgs(wrong)));
+  // Someone else with the keys queues a theft and burns nonces.
+  const theft = await intent(c, "QueueWithdrawal", {
+    recipient: other,
+    amount: 1000n,
+  });
+  const e = await intent(c, "Evacuate", { recoveryAddress: recipient });
+  const evacuationVerifier = await provider.getCode(pqAddress);
+  await intent(c, "QueueWithdrawal", { recipient: other, amount: 1000n });
+  await (await c.queueWithdrawal(theft.value, theft.ec, signature)).wait();
+  assert.equal(await c.nonce(), 1n);
+  await provider.send("anvil_setCode", [pqAddress, evacuationVerifier]);
+  const [to, epoch, deadline, ec] = evacuateArgs(e);
+  await assert.rejects(c.evacuate.staticCall(to, epoch, deadline, ec, "0x"));
+  await assert.rejects(
+    c.evacuate.staticCall(to, epoch, deadline, "0x", signature),
+  );
+  await assert.rejects(
+    c.evacuate.staticCall(to, epoch, deadline + 1, ec, signature),
+  );
+  const before = await provider.getBalance(recipient);
+  await (await c.evacuate(...evacuateArgs(e))).wait();
+  assert.equal(await provider.getBalance(recipient), before + 1000n);
+  assert.equal(await provider.getBalance(c.target), 0n);
+  // The same approval cannot sweep a later deposit.
+  await fund(c);
+  await assert.rejects(c.evacuate.staticCall(...evacuateArgs(e)));
+  await mineAfter(3000);
+  await assert.rejects(c.evacuate.staticCall(...evacuateArgs(e)));
+});
+test("recovery changes wait for the delay and can be cancelled", async () => {
+  const c = await deploy("PQVault", owner.address, key, 3600, ZeroAddress);
+  await fund(c);
+  const none = await intent(c, "Evacuate", { recoveryAddress: ZeroAddress });
+  await assert.rejects(c.evacuate.staticCall(...evacuateArgs(none)));
+  for (const bad of [ZeroAddress, owner.address, await c.getAddress()]) {
+    const p = await intent(c, "ChangeRecovery", { recoveryAddress: bad });
+    await assert.rejects(c.changeRecovery.staticCall(...changeArgs(p)));
+  }
+  const change = async (recoveryAddress) => {
+    const p = await intent(c, "ChangeRecovery", { recoveryAddress });
+    await (await c.changeRecovery(...changeArgs(p))).wait();
+  };
+  await change(recipient);
+  assert.equal(await c.recoveryAddress(), ZeroAddress);
+  await assert.rejects(c.applyRecovery.staticCall());
+  await mineAfter(3600);
+  await (await c.applyRecovery()).wait();
+  assert.equal(await c.recoveryAddress(), recipient);
+  await assert.rejects(c.applyRecovery.staticCall());
+  // A hostile change leaves the current address usable until it applies.
+  const thief = Wallet.createRandom().address;
+  await change(thief);
+  const hijack = await intent(c, "Evacuate", { recoveryAddress: thief });
+  await assert.rejects(c.evacuate.staticCall(...evacuateArgs(hijack)));
+  await change(recipient);
+  assert.equal(await c.pendingRecovery(), ZeroAddress);
+  await mineAfter(3600);
+  await assert.rejects(c.applyRecovery.staticCall());
+  const e = await intent(c, "Evacuate", { recoveryAddress: recipient });
+  await (await c.evacuate(...evacuateArgs(e))).wait();
+  assert.equal(await provider.getBalance(c.target), 0n);
 });
