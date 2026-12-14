@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="blast" viewBox="0 0 440 336" aria-hidden="true">
+              <defs>
+                <clipPath id="hole"><circle cx="190" cy="168" r="126"/></clipPath>
+              </defs>
+              <rect width="440" height="336" fill="#4a483d"/>
+              <path d="M0 86H440M0 226H440M330 0V86M60 86V226M380 86V226M330 226V336" stroke="#3d3b32" stroke-width="2"/>
+              <circle cx="190" cy="168" r="146" fill="#26251f"/>
+              <circle cx="190" cy="168" r="136" fill="none" stroke="#f7c600" stroke-width="14"/><circle cx="190" cy="168" r="136" fill="none" stroke="#1c1b16" stroke-width="14" stroke-dasharray="17.8" stroke-linecap="butt"/>
+              <g clip-path="url(#hole)">
+                <rect x="60" y="36" width="260" height="264" fill="#15140f"/>
+                <g class="blast-light">
+                  <rect x="60" y="36" width="260" height="264" fill="#f6dd86"/>
+                  <path d="M60 246H320V300H60z" fill="#c9a63b"/>
+                  <path d="M176 36h28v22h-28z" fill="#5a574a"/><circle cx="190" cy="62" r="11" fill="#fffbe6"/>
+                  <g fill="#8a6a1c" stroke="#4d3a0c" stroke-width="3"><path d="M104 190h80v64h-80zM196 190h80v64h-80zM150 122h80v64h-80z"/></g>
+                  <g fill="#fff6d0" text-anchor="middle"><text x="144" y="227">USDC</text><text x="236" y="227">USDC</text><text x="190" y="159">USDC</text></g>
+                </g>
+              </g>
+              <g class="blast-slide"><g class="blast-door">
+                <circle cx="190" cy="168" r="134" fill="#15140f"/><circle cx="190" cy="168" r="131" fill="#7d7a69"/><circle cx="190" cy="168" r="100" fill="#68665a" stroke="#4a483d" stroke-width="4"/>
+                <g fill="#3b392f"><circle cx="302.0" cy="198.0" r="6"/><circle cx="272.0" cy="250.0" r="6"/><circle cx="220.0" cy="280.0" r="6"/><circle cx="160.0" cy="280.0" r="6"/><circle cx="108.0" cy="250.0" r="6"/><circle cx="78.0" cy="198.0" r="6"/><circle cx="78.0" cy="138.0" r="6"/><circle cx="108.0" cy="86.0" r="6"/><circle cx="160.0" cy="56.0" r="6"/><circle cx="220.0" cy="56.0" r="6"/><circle cx="272.0" cy="86.0" r="6"/><circle cx="302.0" cy="138.0" r="6"/></g>
+                <path d="M256.0 168.0L288.0 168.0M223.0 225.2L239.0 252.9M157.0 225.2L141.0 252.9M124.0 168.0L92.0 168.0M157.0 110.8L141.0 83.1M223.0 110.8L239.0 83.1" stroke="#8f8c7a" stroke-width="10" stroke-linecap="round"/>
+                <circle cx="190" cy="168" r="60" fill="#f7c600" stroke="#1c1b16" stroke-width="4"/><path d="M190.0 173.0L212.7 212.6L167.3 212.6zM185.7 165.5L140.1 165.4L162.8 126.1zM194.3 165.5L217.2 126.1L239.9 165.4z" fill="#1c1b16"/>
+              </g></g>
+<rect class="blast-alarm" width="440" height="336" fill="#ff1a1a"/></svg>
