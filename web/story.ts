@@ -22,7 +22,7 @@ const scenes = (): Scene[] => [
     tab: L("The address", "주소"),
     lead: L(
       "Both start with 0x. One comes from a key, the other from a deployed contract.",
-      "둘 다 0x로 시작합니다. 하나는 키에서 나오고, 하나는 배포한 컨트랙트에서 나옵니다.",
+      "두 주소 모두 0x로 시작하지만 만들어지는 방식이 다릅니다.",
     ),
     lanes: [
       {
@@ -31,7 +31,7 @@ const scenes = (): Scene[] => [
         box: ["user", "0x71C7…976F", L("Ordinary address", "일반 주소")],
         text: L(
           "Computed from an ECDSA key. Anyone with that key can spend the money.",
-          "ECDSA 키로 계산한 주소입니다. 그 키만 있으면 돈을 쓸 수 있습니다.",
+          "ECDSA 키로 계산한 주소입니다. 그 키를 가진 사람은 누구나 돈을 보낼 수 있습니다.",
         ),
       },
       {
@@ -40,14 +40,17 @@ const scenes = (): Scene[] => [
         box: ["shield", "0x4bE2…A1c9", L("Smart account", "스마트 계정")],
         text: L(
           "The address of a contract. The contract's code decides when money can leave.",
-          "컨트랙트의 주소입니다. 언제 돈을 내보낼지는 컨트랙트 코드가 정합니다.",
+          "Arc에 배포된 컨트랙트의 주소입니다. 어떤 조건에서 돈을 내보낼지는 컨트랙트 코드에 정해져 있습니다.",
         ),
       },
     ],
   },
   {
     tab: L("Your payment", "내가 결제할 때"),
-    lead: L("You send 100 USDC.", "100 USDC를 보냅니다."),
+    lead: L(
+      "You send 100 USDC.",
+      "100 USDC를 보내는 경우를 비교해 보겠습니다.",
+    ),
     lanes: [
       {
         actor: ["user", L("You", "나")],
@@ -56,7 +59,7 @@ const scenes = (): Scene[] => [
         end: "paid",
         text: L(
           "One signature, and the money is sent.",
-          "서명 하나로 나갑니다.",
+          "ECDSA 서명 하나만 맞으면 송금됩니다.",
         ),
       },
       {
@@ -69,16 +72,16 @@ const scenes = (): Scene[] => [
         end: "paid",
         text: L(
           "The contract checks both signatures first. The wallet creates them together, so you confirm once.",
-          "컨트랙트가 서명 두 개를 확인한 뒤 내보냅니다. 지갑이 한꺼번에 서명하므로 확인은 한 번만 누르면 됩니다.",
+          "컨트랙트가 두 서명을 모두 확인한 뒤에 송금합니다. 서명은 지갑이 한꺼번에 처리하므로 확인 버튼은 한 번만 누르면 됩니다.",
         ),
       },
     ],
   },
   {
-    tab: L("If ECDSA is broken", "ECDSA가 깨지면"),
+    tab: L("If ECDSA is broken", "ECDSA가 뚫렸을 때"),
     lead: L(
       "Suppose a quantum computer has worked out your ECDSA private key.",
-      "양자컴퓨터가 내 ECDSA 개인키를 알아낸 경우입니다.",
+      "공격자가 양자컴퓨터로 내 ECDSA 개인키를 알아낸 상황입니다.",
     ),
     lanes: [
       {
@@ -89,7 +92,7 @@ const scenes = (): Scene[] => [
         end: "stolen",
         text: L(
           "The forged signature is accepted and the money is taken.",
-          "위조한 서명이 통과되어 돈이 빠져나갑니다.",
+          "공격자가 만든 서명도 정상으로 처리되어 돈을 빼앗깁니다.",
         ),
       },
       {
@@ -103,7 +106,7 @@ const scenes = (): Scene[] => [
         end: "blocked",
         text: L(
           "The SLH-DSA signature is missing, so the contract refuses.",
-          "SLH-DSA 서명이 없어서 컨트랙트가 거부합니다.",
+          "공격자에게 SLH-DSA 키가 없으므로 컨트랙트가 송금을 거부합니다.",
         ),
       },
     ],

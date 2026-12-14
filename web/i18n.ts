@@ -12,54 +12,54 @@ const KO: Record<string, string> = {
   "Switch light or dark": "밝은 화면 / 어두운 화면",
   "<i></i>Arc Testnet": "<i></i>Arc 테스트넷",
   "Arc Testnet · Experimental": "Arc 테스트넷 · 실험 버전",
-  "A wallet with two keys": "열쇠가 두 개인 지갑",
+  "A wallet with two keys": "양자컴퓨터에 대비한 USDC 지갑",
   "Arc + Quantum = ArQ": "Arc + Quantum(양자) = ArQ",
   "Independent project, not affiliated with Circle or Arc.":
-    "Circle, Arc와 관계없는 독립 프로젝트입니다.",
+    "Circle이나 Arc와 관계없이 만든 독립 프로젝트입니다.",
   "One is ECDSA, the key wallets use today. The other is SLH-DSA, made to hold up against quantum computers. USDC leaves your account only when both have signed. You can try it on Arc Testnet.":
-    "하나는 지금 지갑들이 쓰는 ECDSA, 다른 하나는 양자컴퓨터에 대비한 SLH-DSA입니다. 둘 다 서명해야 USDC가 나갑니다. Arc 테스트넷에서 써볼 수 있습니다.",
+    "이 지갑에서 USDC를 보내려면 서명이 두 개 필요합니다. 하나는 지금 대부분의 지갑이 쓰는 ECDSA이고, 다른 하나는 양자컴퓨터 공격에 견디도록 만들어진 SLH-DSA입니다. Arc 테스트넷에서 직접 사용해 볼 수 있습니다.",
   "Open wallet": "지갑 열기",
   "How it works": "작동 방식",
   Balance: "잔고",
   "How it differs from an ordinary wallet": "일반 지갑과 다른 점",
   "The address looks the same. The rule for moving the money is different.":
-    "주소는 똑같이 생겼습니다. 돈을 꺼낼 수 있는 조건이 다릅니다.",
-  "What this does not protect": "보호되지 않는 것",
+    "주소는 일반 지갑과 똑같이 생겼지만, 돈을 보낼 때 확인하는 서명이 다릅니다.",
+  "What this does not protect": "이 지갑이 보호하지 못하는 것",
   "The fee address is an ordinary ECDSA address. Keep only a little USDC in it.":
-    "수수료 주소는 일반 ECDSA 주소입니다. 조금만 넣어 두세요.",
+    "수수료 주소는 일반 ECDSA 주소이므로 USDC를 조금만 넣어 두는 것이 좋습니다.",
   "An account contract cannot protect Arc itself, for example how blocks are agreed.":
-    "블록 합의처럼 Arc 체인 자체에서 생기는 문제는 막지 못합니다.",
+    "블록 합의처럼 Arc 체인 자체에서 생기는 문제는 막을 수 없습니다.",
   "Someone with your backup file and password has both keys.":
-    "백업 파일과 비밀번호를 같이 잃으면 두 키가 모두 넘어갑니다.",
-  "Both signatures are checked": "서명 두 개를 모두 확인",
+    "다른 사람이 백업 파일과 비밀번호를 모두 알게 되면 두 키를 다 사용할 수 있습니다.",
+  "Both signatures are checked": "두 서명을 모두 확인합니다",
   "For every payment the contract checks an EIP-712 ECDSA signature and an SLH-DSA-SHA2-128s signature. If either is missing, it refuses.":
-    "결제할 때마다 컨트랙트가 EIP-712 ECDSA 서명과 SLH-DSA-SHA2-128s 서명을 확인합니다. 하나라도 없으면 거부합니다.",
+    "결제할 때마다 컨트랙트가 EIP-712 ECDSA 서명과 SLH-DSA-SHA2-128s 서명을 함께 확인합니다. 둘 중 하나라도 없으면 돈이 나가지 않습니다.",
   "Wallet or Vault": "Wallet 또는 Vault",
   "A Wallet pays right away. A Vault waits 1 or 24 hours before each withdrawal. During that time you can cancel it or move the balance to your recovery address.":
-    "Wallet은 바로 보냅니다. Vault는 출금마다 1시간이나 24시간을 기다립니다. 그 사이에 취소하거나 잔고를 복구 주소로 옮길 수 있습니다.",
-  "Runs in the browser": "설치 없이 브라우저에서",
+    "Wallet은 결제하면 바로 송금됩니다. Vault는 출금을 요청한 뒤 1시간이나 24시간을 기다려야 하며, 그동안 출금을 취소하거나 잔고를 복구 주소로 옮길 수 있습니다.",
+  "Runs in the browser": "브라우저에서 바로 사용합니다",
   "There is no extension to install and no server of ours. The page connects to Arc directly. Keys are stored encrypted in this browser.":
-    "확장 프로그램이 필요 없고 따로 운영하는 서버도 없습니다. 페이지가 Arc에 바로 연결됩니다. 키는 암호화해서 이 브라우저에 저장합니다.",
+    "확장 프로그램을 설치할 필요가 없고, 저희가 따로 운영하는 서버도 없습니다. 이 페이지가 Arc에 직접 연결되며 키는 암호화된 상태로 브라우저에 저장됩니다.",
   "Getting started": "시작하는 방법",
-  "It takes a few minutes.": "몇 분이면 됩니다.",
+  "It takes a few minutes.": "지갑을 만드는 데 몇 분 정도 걸립니다.",
   "Set a password": "비밀번호 정하기",
   "Two keys are created and encrypted with this password. You need it each time you open the wallet.":
-    "키 두 개를 만들어 이 비밀번호로 암호화합니다. 지갑을 열 때마다 필요합니다.",
+    "지갑이 키 두 개를 만들고 이 비밀번호로 암호화합니다. 지갑을 열 때마다 이 비밀번호를 입력하게 됩니다.",
   "Add test USDC for fees": "수수료용 테스트 USDC 받기",
   "Arc charges fees in USDC. Get free test USDC from the Circle faucet and send it to your fee address.":
-    "Arc는 수수료를 USDC로 받습니다. Circle faucet에서 무료 테스트 USDC를 받아 수수료 주소로 보내세요.",
+    "Arc에서는 수수료를 USDC로 냅니다. Circle faucet에서 무료 테스트 USDC를 받아 수수료 주소로 보내 주세요.",
   "Choose Wallet or Vault": "Wallet 또는 Vault 고르기",
   "A Wallet sends right away, a Vault waits first. Your choice is deployed on Arc as a contract.":
-    "바로 보내려면 Wallet, 대기 시간을 두려면 Vault를 고르세요. 고른 계정이 Arc에 컨트랙트로 배포됩니다.",
+    "바로 송금하려면 Wallet을, 출금 전에 대기 시간을 두려면 Vault를 선택하세요. 선택한 계정이 Arc에 컨트랙트로 배포됩니다.",
   "Save your backup": "백업 저장하기",
   "Download the backup file. You need it and your password to open the wallet in another browser.":
-    "백업 파일을 내려받으세요. 다른 브라우저에서 지갑을 열려면 이 파일과 비밀번호가 필요합니다.",
-  "Please note": "주의할 점",
+    "백업 파일을 내려받아 보관해 주세요. 다른 브라우저에서 지갑을 열려면 이 파일과 비밀번호가 필요합니다.",
+  "Please note": "사용하기 전에 확인해 주세요",
   "Clearing this site's browser data deletes your keys. Without the backup file and password the funds cannot be recovered, by us or anyone else. This is experimental software, so use test USDC only.":
-    "브라우저에서 사이트 데이터를 지우면 키도 지워집니다. 백업 파일과 비밀번호가 없으면 아무도 복구할 수 없습니다. 실험용 소프트웨어이니 테스트 USDC만 쓰세요.",
+    "브라우저에서 사이트 데이터를 지우면 저장된 키도 함께 지워집니다. 백업 파일과 비밀번호가 없으면 저희를 포함해 누구도 복구할 수 없습니다. 아직 실험 단계이니 테스트 USDC로만 사용해 주세요.",
   "Tools and backups": "도구와 백업",
   "Saved backups, offline signing, and manual checks of requests and signatures. You can use the wallet without this page.":
-    "저장된 백업, 오프라인 서명, 요청과 서명 확인 기능이 있습니다. 평소에는 쓸 일이 없습니다.",
+    "저장된 백업을 관리하거나 오프라인으로 서명하고, 요청과 서명을 직접 확인할 수 있습니다. 평소에 지갑을 쓸 때는 필요하지 않은 기능입니다.",
   "Saved backups": "저장된 백업",
   "Encrypted backups stored in this browser.":
     "이 브라우저에 저장된 암호화 백업입니다.",
@@ -99,7 +99,7 @@ const MSG: Record<string, string> = {
   "This backup is from an older version and cannot be used.":
     "이전 버전의 백업이라 사용할 수 없습니다.",
   "Open this page over HTTPS to use the wallet.":
-    "지갑을 쓰려면 HTTPS 주소로 접속하세요.",
+    "지갑을 사용하려면 HTTPS 주소로 접속해 주세요.",
   "Expected digest": "32바이트 다이제스트가 필요합니다",
   "Choose a valid file.": "올바른 파일을 선택하세요.",
   "Arc rejected the signature": "Arc가 서명을 거부했습니다",
