@@ -29,21 +29,27 @@ function message() {
   if (attack === "blocked")
     return L(
       "Refused. The SLH-DSA signature is missing.",
-      "거부됨. SLH-DSA 서명이 없습니다.",
+      "SLH-DSA 서명이 없어서 열리지 않았습니다.",
     );
   if (keys.ec && keys.pq)
-    return L("Both keys accepted.", "두 키를 확인했습니다.");
+    return L(
+      "Both keys accepted.",
+      "두 키를 모두 확인했습니다. 문이 열립니다.",
+    );
   if (keys.ec || keys.pq)
     return keys.ec
       ? L(
           "ECDSA is on. SLH-DSA is still needed.",
-          "ECDSA 켜짐. SLH-DSA도 필요합니다.",
+          "ECDSA 키를 켰습니다. 문을 열려면 SLH-DSA 키도 필요합니다.",
         )
       : L(
           "SLH-DSA is on. ECDSA is still needed.",
-          "SLH-DSA 켜짐. ECDSA도 필요합니다.",
+          "SLH-DSA 키를 켰습니다. 문을 열려면 ECDSA 키도 필요합니다.",
         );
-  return L("Locked. Turn on both keys.", "잠김. 키 두 개를 모두 켜세요.");
+  return L(
+    "Locked. Turn on both keys.",
+    "문이 잠겨 있습니다. 키 두 개를 모두 켜 보세요.",
+  );
 }
 
 function update() {
@@ -62,7 +68,7 @@ function update() {
 
 export function renderDoor() {
   root.innerHTML = `
-    <div class="door-head">${icon("bunker")}${L("Try the two keys", "키 두 개로 열어보기")}</div>
+    <div class="door-head">${icon("bunker")}${L("Try the two keys", "키 두 개로 문 열어보기")}</div>
     <div class="door-stage" aria-hidden="true">
       <img class="door-room" src="${interior}" width="1440" height="960" alt="" fetchpriority="high">
       <svg class="door-lamps" viewBox="0 0 600 400">
@@ -73,9 +79,9 @@ export function renderDoor() {
     </div>
     <div class="door-panel">
       <p class="door-screen" role="status"></p>
-      <button type="button" data-key="ec"><i>${icon("key", "disengaged")}${icon("check", "engaged")}</i><span>ECDSA<small>${L("Used today", "지금 쓰는 키")}</small></span></button>
+      <button type="button" data-key="ec"><i>${icon("key", "disengaged")}${icon("check", "engaged")}</i><span>ECDSA<small>${L("Used today", "기존 지갑이 쓰는 키")}</small></span></button>
       <button type="button" data-key="pq"><i>${icon("key", "disengaged")}${icon("check", "engaged")}</i><span>SLH-DSA<small>${L("Post-quantum", "양자내성 키")}</small></span></button>
-      <button type="button" class="door-attack">${icon("atom")}${L("Try with a forged ECDSA key", "위조한 ECDSA 키로 열어보기")}</button>
+      <button type="button" class="door-attack">${icon("atom")}${L("Try with a forged ECDSA key", "위조한 ECDSA 키로 열어 보기")}</button>
     </div>`;
   update();
 }

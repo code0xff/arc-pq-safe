@@ -574,7 +574,7 @@ const views: Record<View, () => Promise<string> | string> = {
       `<h1>${L("Create your wallet", "지갑 만들기")}</h1>
       <p class="sub">${L(
         "This password encrypts your two keys. It cannot be reset if you forget it.",
-        "이 비밀번호로 키 두 개를 암호화합니다. 잊어버리면 다시 설정할 수 없습니다.",
+        "이 비밀번호로 키 두 개를 암호화합니다. 비밀번호를 잊어버리면 다시 설정할 수 없으니 꼭 기억해 주세요.",
       )}</p>
       <form class="form" data-submit="create">
         <label><span>${L("Password", "비밀번호")}</span><input type="password" id="pw1" autocomplete="new-password" minlength="12" required></label>
@@ -604,7 +604,7 @@ const views: Record<View, () => Promise<string> | string> = {
     return panel(
       "lock",
       `<h1>${L("Unlock wallet", "지갑 열기")}</h1>
-      <p class="sub">${L("Enter your password.", "비밀번호를 입력하세요.")}</p>
+      <p class="sub">${L("Enter your password.", "지갑을 열려면 비밀번호를 입력해 주세요.")}</p>
       <form class="form" data-submit="unlock">
         ${
           entries.length > 1
@@ -648,19 +648,19 @@ const views: Record<View, () => Promise<string> | string> = {
     panel(
       "shield",
       `<h1>${state.newAccount ? L("New smart account", "새 스마트 계정") : L("Choose your smart account", "스마트 계정 고르기")}</h1>
-      <p class="sub">${L("Both kinds check two signatures for every payment. You can add more accounts later.", "둘 다 결제할 때마다 서명 두 개를 확인합니다. 계정은 나중에 더 만들 수 있습니다.")}</p>
+      <p class="sub">${L("Both kinds check two signatures for every payment. You can add more accounts later.", "어느 쪽을 선택해도 결제할 때마다 두 서명을 확인합니다. 계정은 나중에 더 만들 수 있습니다.")}</p>
       <div class="choices" role="radiogroup" aria-label="${L("Account type", "계정 유형")}">
         <button type="button" class="choice" role="radio" aria-checked="${state.kind === "Wallet"}" data-action="kind" data-kind="Wallet">
           <span class="choice-icon">${icon("bolt")}</span>
           <i class="choice-indicator" aria-hidden="true">${icon("check")}</i>
           <b>Wallet</b>
-          <span>${L("Sends right away.", "바로 보냅니다.")}</span>
+          <span>${L("Sends right away.", "결제하면 바로 송금됩니다.")}</span>
         </button>
         <button type="button" class="choice" role="radio" aria-checked="${state.kind === "Vault"}" data-action="kind" data-kind="Vault">
           <span class="choice-icon">${icon("clock")}</span>
           <i class="choice-indicator" aria-hidden="true">${icon("check")}</i>
           <b>Vault</b>
-          <span>${L("Waits before sending. You can cancel while it waits.", "기다렸다가 보냅니다. 그동안 취소할 수 있습니다.")}</span>
+          <span>${L("Waits before sending. You can cancel while it waits.", "정해진 시간을 기다린 뒤 송금되며, 그동안 취소할 수 있습니다.")}</span>
         </button>
       </div>
       <div class="vault-options ${state.kind === "Vault" ? "" : "collapsed"}" ${state.kind === "Vault" ? "" : "inert"}>
@@ -675,7 +675,7 @@ const views: Record<View, () => Promise<string> | string> = {
       <label><span>${L("Recovery address (optional)", "복구 주소 (선택)")}</span><input id="recoveryInput" class="mono" placeholder="0x…" autocomplete="off" value="${esc(state.recoveryInput)}"></label>
       <p class="hint">${L(
         "If your keys are stolen, you can move the whole balance here without waiting. Use an address whose keys are stored elsewhere. Ordinary ECDSA addresses have no post-quantum protection. Adding one later takes the delay above.",
-        "키를 도난당했을 때 전액을 기다리지 않고 이 주소로 옮길 수 있습니다. 키를 다른 곳에 보관하는 주소를 넣으세요. 일반 ECDSA 주소에는 양자내성 보호가 없습니다. 나중에 추가하면 위의 대기 시간이 걸립니다.",
+        "키를 도난당했을 때 대기 시간 없이 전액을 이 주소로 옮길 수 있습니다. 키를 다른 곳에 보관하는 주소를 입력해 주세요. 일반 ECDSA 주소를 넣으면 옮긴 뒤에는 양자내성 보호를 받지 못합니다. 나중에 추가할 수도 있지만 위에서 고른 대기 시간이 걸립니다.",
       )}</p>
       </div>
       <button class="primary lg block" id="deploy" data-action="deploy">${L("Create smart account", "스마트 계정 만들기")}</button>
@@ -706,11 +706,11 @@ const views: Record<View, () => Promise<string> | string> = {
       `<h1>${L("Save your backup", "백업 저장하기")}</h1>
       <p class="sub">${L(
         "The file contains both keys, encrypted with your password. If browser data is cleared, you need this file to open the wallet again.",
-        "키 두 개가 비밀번호로 암호화되어 들어 있습니다. 브라우저 데이터가 지워지면 이 파일이 있어야 지갑을 다시 열 수 있습니다.",
+        "이 파일에는 비밀번호로 암호화한 키 두 개가 들어 있습니다. 브라우저 데이터가 지워졌을 때 지갑을 다시 열려면 이 파일이 필요합니다.",
       )}</p>
       <ul class="checklist">
-        <li>${icon("check")}${L("Keep a copy off this computer.", "다른 기기에도 하나 보관하세요.")}</li>
-        <li>${icon("check")}${L("You also need the password to open it.", "열려면 비밀번호도 필요합니다.")}</li>
+        <li>${icon("check")}${L("Keep a copy off this computer.", "다른 기기에도 하나 더 보관해 두세요.")}</li>
+        <li>${icon("check")}${L("You also need the password to open it.", "파일을 열 때 비밀번호도 필요합니다.")}</li>
       </ul>
       <button class="primary lg block" data-action="saveBackup">${icon("file")} ${L("Download backup file", "백업 파일 다운로드")}</button>
       <button class="link" data-action="skipBackup">${L("Later", "나중에")}</button>`,
@@ -720,7 +720,7 @@ const views: Record<View, () => Promise<string> | string> = {
       "check",
       `<div class="confetti" aria-hidden="true">${"<i></i>".repeat(18)}</div>
       <h1>${L("Wallet created", "지갑을 만들었습니다")}</h1>
-      <p class="sub">${L("Add USDC to the account and try a payment.", "계정에 USDC를 넣고 결제해 보세요.")}</p>
+      <p class="sub">${L("Add USDC to the account and try a payment.", "이제 계정에 USDC를 넣고 결제를 해볼 수 있습니다.")}</p>
       <button class="primary lg block" data-action="toDashboard">${L("Go to wallet", "지갑으로 가기")}</button>`,
       "success",
     ),
@@ -773,7 +773,7 @@ async function dashboard() {
       <div class="card fee">
         <div class="row"><h2>${L("Fee balance", "수수료 잔고")}</h2><a class="mini" href="${FAUCET}" target="_blank" rel="noreferrer">${L("Get test USDC", "테스트 USDC 받기")} ${icon("ext")}</a></div>
         <b class="fee-value" id="gasValue">${state.gas != null ? usdc(state.gas, 4) : "—"} <small>USDC</small></b>
-        <p>${L("Used for network fees. This ordinary ECDSA address has no post-quantum protection, so keep only a little here.", "네트워크 수수료로 씁니다. 양자내성 보호가 없는 일반 ECDSA 주소라서 조금만 넣어 두는 게 좋습니다.")}</p>
+        <p>${L("Used for network fees. This ordinary ECDSA address has no post-quantum protection, so keep only a little here.", "네트워크 수수료를 낼 때 사용하는 잔고입니다. 양자내성 보호가 없는 일반 ECDSA 주소이므로 조금만 넣어 두는 것이 좋습니다.")}</p>
         <button class="addr small" data-copy="${state.me.address}">${short(state.me.address)} ${icon("copy")}${icon("check", "done")}</button>
       </div>
       <div class="card" id="requestsCard" ${a?.isVault ? "" : "hidden"}>
@@ -784,8 +784,8 @@ async function dashboard() {
       <div class="card security">
         <h2>${L("Security", "보안")}</h2>
         <ul class="sec-list">
-          <li>${icon("shield")}<span>${L("ECDSA and SLH-DSA signatures required", "ECDSA와 SLH-DSA 서명 필요")}</span></li>
-          <li>${icon("lock")}<span>${L("Locks after 5 minutes idle", "5분 동안 쓰지 않으면 잠김")}</span></li>
+          <li>${icon("shield")}<span>${L("ECDSA and SLH-DSA signatures required", "출금할 때 ECDSA와 SLH-DSA 서명이 모두 필요합니다")}</span></li>
+          <li>${icon("lock")}<span>${L("Locks after 5 minutes idle", "5분 동안 사용하지 않으면 자동으로 잠깁니다")}</span></li>
         </ul>
         <div class="actions">
           <button data-action="saveBackup">${L("Download backup", "백업 다운로드")}</button>
@@ -812,12 +812,12 @@ function recoveryCard(a: Info) {
       r.address
         ? `<p>${L("Sends the whole balance to your recovery address without waiting.", "전액을 대기 없이 복구 주소로 보냅니다.")}</p>
     <button class="addr small" data-copy="${r.address}">${short(r.address)} ${icon("copy")}${icon("check", "done")}</button>`
-        : `<p>${L("No recovery address. If your keys are stolen, you can only cancel withdrawals one at a time.", "복구 주소가 없습니다. 키를 도난당하면 출금을 하나씩 취소해야 합니다.")}</p>`
+        : `<p>${L("No recovery address. If your keys are stolen, you can only cancel withdrawals one at a time.", "아직 복구 주소가 없습니다. 이 상태에서 키를 도난당하면 출금을 하나씩 취소하는 방법밖에 없습니다.")}</p>`
     }
     ${
       r.next
         ? `<div class="recovery-next" role="alert"><p>${L("Changing to", "변경 예정")} <b class="mono">${short(r.next)}</b><br>${ready ? L("Ready to apply.", "적용할 수 있습니다.") : L("Can be applied from ", "적용 가능: ") + when}</p>
-      <p>${L("If you did not request this, cancel it or use the emergency exit now.", "직접 요청하지 않았다면 지금 취소하거나 비상 탈출을 하세요.")}</p>
+      <p>${L("If you did not request this, cancel it or use the emergency exit now.", "직접 요청한 변경이 아니라면 지금 바로 취소하거나 비상 탈출을 해주세요.")}</p>
       <div class="actions"><button class="sm" data-action="applyRecovery" ${ready ? "" : "disabled"}>${L("Apply", "적용")}</button><button class="ghost sm" data-action="cancelRecovery">${L("Cancel change", "변경 취소")}</button></div></div>`
         : ""
     }
@@ -1051,7 +1051,7 @@ async function loadFeed() {
         : [
             {
               key: "empty",
-              html: `<li class="empty">${icon("history")}<span>${L("No activity yet.", "아직 활동이 없습니다.")}</span></li>`,
+              html: `<li class="empty">${icon("history")}<span>${L("No activity yet.", "아직 거래 내역이 없습니다.")}</span></li>`,
             },
           ],
     );
@@ -1603,7 +1603,7 @@ const appActions: Record<
       L("Recovery address", "복구 주소"),
       `<p class="sub">${L(
         "An emergency exit sends the balance to this address without waiting. Use one whose keys are stored somewhere else.",
-        "비상 탈출을 하면 잔고가 기다리지 않고 이 주소로 갑니다. 키를 다른 곳에 보관하는 주소를 쓰세요.",
+        "비상 탈출을 하면 대기 시간 없이 전액이 이 주소로 옮겨집니다. 키를 다른 곳에 보관하는 주소를 사용해 주세요.",
       )}</p>
       <form class="form" data-submit="changeRecovery">
         <label><span>${L("New recovery address", "새 복구 주소")}</span><input id="newRecovery" class="mono" placeholder="0x…" autocomplete="off" required></label>
