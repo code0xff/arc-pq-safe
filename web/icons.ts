@@ -23,6 +23,7 @@ import atom from "lucide-static/icons/atom.svg?raw";
 import play from "lucide-static/icons/play.svg?raw";
 import pause from "lucide-static/icons/pause.svg?raw";
 import history from "lucide-static/icons/history.svg?raw";
+import bunker from "./blast-door.svg?raw";
 
 const body = (svg: string) => svg.match(/<svg[^>]*>([\s\S]*)<\/svg>/)[1].trim();
 
@@ -51,6 +52,7 @@ const ICON = {
   atom: body(atom),
   play: body(play),
   pause: body(pause),
+  bunker: body(bunker),
 };
 export type IconName = keyof typeof ICON;
 export const icon = (name: IconName, cls = "") =>

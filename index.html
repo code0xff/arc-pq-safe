@@ -9,49 +9,31 @@
     />
     <title>ArQ Bunker</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="stylesheet" href="./web/style.css" />
   </head>
   <body>
     <header class="site-header">
       <div class="site-header-row">
         <a class="brand" href="#/home"
-          ><svg viewBox="0 0 24 24" aria-hidden="true">
-            <circle
-              cx="11"
-              cy="11"
-              r="8.5"
-              fill="#f7c600"
-              stroke="currentColor"
-              stroke-width="2.5"
-            />
-            <path
-              d="M11.0 14.0L11.0 19.5M8.4 9.5L3.6 6.7M13.6 9.5L18.4 6.7"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-            />
-            <circle cx="11" cy="11" r="3" fill="currentColor" stroke="none" />
-            <path
-              d="M16 16l6 6"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="3.5"
-              stroke-linecap="butt"
-            /></svg
-          ><span>Ar<em>Q</em> Bunker</span>
+          ><img src="./favicon.svg" width="32" height="32" alt="" /><span
+            >Ar<em>Q</em> Bunker</span
+          >
         </a>
-        <nav aria-label="Workspace">
+        <nav id="siteNav" aria-label="Main menu / 메뉴">
           <a href="#/home" data-t>Home</a>
           <a href="#/wallet" data-t>Wallet</a>
           <a href="#/advanced" data-t>Advanced</a>
+          <button id="navTheme" type="button" data-t>
+            Switch light or dark
+          </button>
         </nav>
         <span class="network" data-t><i></i>Arc Testnet</span>
         <button
           id="lockBtn"
           class="icon"
           type="button"
-          aria-label="Lock wallet"
-          title="Lock"
+          aria-label="Lock wallet / 지갑 잠그기"
           hidden
         >
           <svg data-lucide="lock"></svg>
@@ -70,17 +52,33 @@
             <span id="langCode">EN</span>
           </button>
           <div id="langMenu" class="menu" role="menu" hidden>
-            <button type="button" role="menuitemradio" data-set-lang="ko">
-              한국어
-            </button>
             <button type="button" role="menuitemradio" data-set-lang="en">
               English
             </button>
+            <button type="button" role="menuitemradio" data-set-lang="ko">
+              한국어
+            </button>
           </div>
         </div>
-        <button id="theme" class="icon" type="button" aria-label="Toggle theme">
+        <button
+          id="theme"
+          class="icon"
+          type="button"
+          aria-label="Toggle theme / 테마 전환"
+        >
           <svg data-lucide="moon" class="moon"></svg>
           <svg data-lucide="sun" class="sun"></svg>
+        </button>
+        <button
+          id="navBtn"
+          class="icon"
+          type="button"
+          aria-label="Menu / 메뉴"
+          aria-expanded="false"
+          aria-controls="siteNav"
+        >
+          <svg data-lucide="menu" class="nav-open"></svg>
+          <svg data-lucide="x" class="nav-close"></svg>
         </button>
       </div>
     </header>
@@ -89,12 +87,11 @@
         <div class="hero">
           <div class="hero-copy">
             <p class="eyebrow reveal" data-t>Arc Testnet · Experimental</p>
-            <h1 class="reveal" data-t>When Q-Day comes, be in the bunker</h1>
+            <h1 class="reveal" data-t>A wallet with two keys</h1>
             <p class="lead reveal" data-t>
-              Q-Day is the day a quantum computer breaks today's signatures.
-              Here your USDC sits in a smart account, a contract on Arc that
-              pays out only when a classic ECDSA signature and a post-quantum
-              SLH-DSA signature are both valid. Try it with test USDC.
+              One is ECDSA, the key wallets use today. The other is SLH-DSA,
+              made to hold up against quantum computers. USDC leaves your
+              account only when both have signed. You can try it on Arc Testnet.
             </p>
             <div class="actions reveal">
               <a class="button primary lg" href="#/wallet" data-t
@@ -109,28 +106,29 @@
         </div>
 
         <div class="guide-head" id="understand">
-          <span class="level" aria-hidden="true">B1</span>
-          <h2 data-t>What makes it post-quantum?</h2>
+          <h2 data-t>How it differs from an ordinary wallet</h2>
           <p data-t>
-            Not the address itself. What changes is who is allowed to move the
-            money.
+            The address looks the same. The rule for moving the money is
+            different.
           </p>
         </div>
         <div id="story" class="story"></div>
         <div class="story-limits">
-          <h3 data-t>What this does not protect</h3>
+          <h3>
+            <svg data-lucide="triangle-alert"></svg
+            ><span data-t>What this does not protect</span>
+          </h3>
           <ul>
             <li data-t>
-              Your fee address is an ordinary ECDSA address, so keep only a
-              little USDC there.
+              The fee address is an ordinary ECDSA address. Keep only a little
+              USDC in it.
             </li>
             <li data-t>
-              The chain itself, such as how Arc agrees on blocks, is outside
-              what an account contract can protect.
+              An account contract cannot protect Arc itself, for example how
+              blocks are agreed.
             </li>
             <li data-t>
-              If someone gets your backup file and password, they have both
-              keys.
+              Someone with your backup file and password has both keys.
             </li>
           </ul>
         </div>
@@ -140,78 +138,79 @@
             <span class="feature-icon"
               ><svg data-lucide="key-round"></svg
             ></span>
-            <b data-t>Two keys, one approval</b>
+            <b data-t>Both signatures are checked</b>
             <span data-t
-              >The contract checks an EIP-712 ECDSA signature and an
-              SLH-DSA-SHA2-128s signature over the same payment. One alone moves
-              nothing.</span
+              >For every payment the contract checks an EIP-712 ECDSA signature
+              and an SLH-DSA-SHA2-128s signature. If either is missing, it
+              refuses.</span
             >
           </li>
           <li class="reveal">
             <span class="feature-icon"><svg data-lucide="clock"></svg></span>
             <b data-t>Wallet or Vault</b>
             <span data-t
-              >Two kinds of smart account. A Wallet pays out immediately. A
-              Vault holds each withdrawal for a delay, so you can cancel it or
-              move everything to your recovery address.</span
+              >A Wallet pays right away. A Vault waits 1 or 24 hours before each
+              withdrawal. During that time you can cancel it or move the balance
+              to your recovery address.</span
             >
           </li>
           <li class="reveal">
             <span class="feature-icon"
               ><svg data-lucide="server-off"></svg
             ></span>
-            <b data-t>No extension, no server</b>
+            <b data-t>Runs in the browser</b>
             <span data-t
-              >Nothing to install. A static page talks straight to Arc, and your
-              keys never leave this browser unencrypted.</span
+              >There is no extension to install and no server of ours. The page
+              connects to Arc directly. Keys are stored encrypted in this
+              browser.</span
             >
           </li>
         </ul>
 
         <div class="guide-head" id="how">
-          <span class="level" aria-hidden="true">B2</span>
-          <h2 data-t>Up and running in four steps</h2>
-          <p data-t>The wallet walks you through each one.</p>
+          <h2 data-t>Getting started</h2>
+          <p data-t>It takes a few minutes.</p>
         </div>
         <ol class="steps">
           <li class="reveal">
             <h3 data-t>Set a password</h3>
             <p data-t>
-              The wallet creates your two keys and encrypts them with this
-              password. You will use it to unlock the wallet.
+              Two keys are created and encrypted with this password. You need it
+              each time you open the wallet.
             </p>
           </li>
           <li class="reveal">
             <h3 data-t>Add test USDC for fees</h3>
             <p data-t>
-              Arc charges fees in USDC. They are paid from your fee address, an
-              ordinary ECDSA address. Get free test USDC for it from the Circle
-              faucet.
+              Arc charges fees in USDC. Get free test USDC from the Circle
+              faucet and send it to your fee address.
             </p>
           </li>
           <li class="reveal">
             <h3 data-t>Choose Wallet or Vault</h3>
             <p data-t>
-              Pick instant payments or a safety delay. The wallet deploys your
-              smart account on Arc and checks it.
+              A Wallet sends right away, a Vault waits first. Your choice is
+              deployed on Arc as a contract.
             </p>
           </li>
           <li class="reveal">
             <h3 data-t>Save your backup</h3>
             <p data-t>
-              Download one backup file. With it and your password you can
-              restore the wallet in any browser.
+              Download the backup file. You need it and your password to open
+              the wallet in another browser.
             </p>
           </li>
         </ol>
 
         <div class="card notice reveal">
-          <h2 data-t>Before you put money in</h2>
+          <h2>
+            <svg data-lucide="triangle-alert"></svg
+            ><span data-t>Please note</span>
+          </h2>
           <p data-t>
-            Your keys are stored encrypted in this browser. Clearing site data
-            deletes them, and without the backup file and password no one can
-            recover the funds. This is experimental software on a testnet: use
-            test USDC only.
+            Clearing this site's browser data deletes your keys. Without the
+            backup file and password the funds cannot be recovered, by us or
+            anyone else. This is experimental software, so use test USDC only.
           </p>
         </div>
       </section>
@@ -225,12 +224,13 @@
           <p class="eyebrow" data-t>Advanced</p>
           <h1 data-t>Tools and backups</h1>
           <p data-t>
-            Manage saved backups, sign payments offline, and check requests or
-            signatures by hand. Most people never need this page.
+            Saved backups, offline signing, and manual checks of requests and
+            signatures. You can use the wallet without this page.
           </p>
         </div>
         <div class="columns">
           <div class="card">
+            <div class="tool-icon"><svg data-lucide="folder-key"></svg></div>
             <h2 data-t>Saved backups</h2>
             <p data-t>Encrypted backups stored in this browser.</p>
             <label
@@ -251,6 +251,7 @@
             <button id="restore" data-t>Restore and unlock</button>
           </div>
           <div class="card">
+            <div class="tool-icon"><svg data-lucide="shield-check"></svg></div>
             <h2 data-t>Post-quantum check</h2>
             <p data-t>
               Sign a random challenge with your unlocked key and verify it with
@@ -262,6 +263,7 @@
         </div>
         <div class="columns">
           <div class="card">
+            <div class="tool-icon"><svg data-lucide="key-round"></svg></div>
             <h2 data-t>Offline signing</h2>
             <p data-t>
               Sign a payment from the open account into a file, then submit it
@@ -284,6 +286,7 @@
             <button id="submit" data-t>Check and submit</button>
           </div>
           <div class="card">
+            <div class="tool-icon"><svg data-lucide="clock"></svg></div>
             <h2 data-t>Vault request by ID</h2>
             <p data-t>Look up, execute or cancel any queued withdrawal.</p>
             <label
@@ -311,7 +314,12 @@
       >
         <div class="sheet-head">
           <h2 id="sheetTitle"></h2>
-          <button class="icon" type="button" data-close aria-label="Close">
+          <button
+            class="icon"
+            type="button"
+            data-close
+            aria-label="Close / 닫기"
+          >
             <svg data-lucide="x"></svg>
           </button>
         </div>
@@ -323,7 +331,7 @@
         <span>ArQ Bunker</span><span data-t>Arc + Quantum = ArQ</span>
         <span data-t>Arc Testnet · Experimental</span>
         <span data-t
-          >An independent experiment, not affiliated with Circle or Arc.</span
+          >Independent project, not affiliated with Circle or Arc.</span
         >
       </div>
     </footer>

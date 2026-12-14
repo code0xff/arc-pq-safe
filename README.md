@@ -1,18 +1,16 @@
 # ArQ Bunker
 
-> When Q-Day comes, be in the bunker.
+ArQ Bunker is a USDC wallet for Arc Testnet (5042002) that needs two keys, ECDSA and the post-quantum SLH-DSA. It was made so people can try a post-quantum wallet and see how it works: https://code0xff.github.io/arc-pq-safe/
 
-Q-Day is the day a quantum computer breaks today's signatures. ArQ Bunker (Arc + Quantum) lets anyone see how a post-quantum wallet works and try one: https://code0xff.github.io/arc-pq-safe/
-
-Your USDC sits in a smart account, a contract on Arc Testnet (5042002) that pays out only when an ECDSA signature and a post-quantum SLH-DSA signature are both valid. You hold both keys in your browser. This is an independent experiment for test USDC only. It is not affiliated with Circle or Arc.
+USDC is held by a smart account. This contract sends a payment only if both signatures are valid. Both keys stay in your browser. Use test USDC only. The name comes from Arc + Quantum. The project is independent of Circle and Arc.
 
 The repository, the signing domain (ArcPQSafe) and the local database keep the original project name, so existing accounts and backups still work.
 
-## What makes it post-quantum
+## How it differs from an ordinary wallet
 
 ![An attacker with a forged ECDSA signature empties an ordinary address. A smart account also asks for an SLH-DSA signature, so the payment is blocked.](docs/smart-account.svg)
 
-The address itself is not post-quantum. It is a normal 20-byte contract address. The difference is who is allowed to move the money.
+The account has a normal 20-byte contract address. The post-quantum part is the signature check in the contract.
 
 | | Ordinary address | Smart account |
 | --- | --- | --- |
@@ -20,21 +18,17 @@ The address itself is not post-quantum. It is a normal 20-byte contract address.
 | What moves the money | One ECDSA signature | ECDSA and SLH-DSA signatures, both checked by the contract |
 | If ECDSA is broken | The money can be stolen | The ECDSA key alone moves nothing |
 
-Some parts stay outside this protection:
+Not protected:
 
 - Network fees are paid from an ordinary ECDSA address, called the fee address in the app. Its balance can be stolen if ECDSA is broken, so keep little there.
 - An account contract cannot protect Arc itself, for example how the chain agrees on blocks.
 - Both keys are in one backup under one password. Someone who has the backup and the password has both.
 
-The home page lets you try this in English or Korean. Turn on both keys to roll the blast door open, then run a Q-Day attack and watch the door hold with only a forged ECDSA key. The door is an illustration and signs nothing. Below it, the comparison plays step by step.
+The home page has a door you can open with the two keys, or try to open with a forged ECDSA key. It is an illustration and signs nothing. The site is in English and Korean.
 
 ## Wallet or Vault
 
-Both are smart accounts with the same two-signature check. They differ in when the money leaves.
-
-A Wallet pays out as soon as both signatures check out. Use it for everyday amounts.
-
-A Vault is for funds you keep for longer. It gives you time to react after a mistake or a key theft:
+Both check the same two signatures. A Wallet sends right away and suits everyday amounts. A Vault waits before each withdrawal, which leaves time to react to a mistake or a stolen key:
 
 - Every withdrawal waits one hour or 24 hours, chosen at creation and fixed. Until it is executed, both keys can cancel it. An unexecuted request expires seven days after it becomes ready.
 - The emergency exit sends the whole balance to the recovery address with no delay. It needs both signatures and cannot pay anyone else. It does not use the account nonce, so a thief who holds the same keys cannot block it by submitting other requests first.
@@ -76,7 +70,7 @@ The service is a static Vite app. There is no application server or database. Br
 - contracts/Accounts.sol contains immutable Wallet and Vault contracts, their shared authorization core, the account factory and the ERC-7913 verifier. The Wallet can transfer only native USDC. The Vault binds the recipient, amount and expiry when queueing a withdrawal, and holds the recovery address.
 - web/sdk.ts defines the ArcPQSafe version 1 domain and the Transfer, QueueWithdrawal, CancelWithdrawal, ChangeRecovery and Evacuate typed data. Nonces and amounts cross file boundaries as decimal strings.
 - web/worker.ts generates both keys, authenticates backup metadata, signs, and locks after five minutes without signer activity. web/store.ts persists only encrypted backups and public index data.
-- web/door.ts is the blast door on the home page.
+- web/door.ts is the door on the home page. Its images in web/assets were generated with AI.
 - web/story.ts is the animated comparison on the home page. docs/smart-account.svg is the version shown above.
 - scripts/compile.ts generates ABI, creation bytecode and runtime comparison templates. The frontend rejects unrecognized account bytecode. web/legacy.json lists the runtime hashes of accounts created before the recovery address existed, so they still open; old Vaults have no emergency exit and need to be replaced to get one. Direct constructor deployments work without a pre-existing factory. Set VITE_FACTORY_ADDRESS before building to create accounts through a deployed factory.
 - contracts/Simulation.sol is a constructor-only test harness. It deploys a fresh account within a single eth_call and checks both balance deltas and the final nonce. The Vault case runs an evacuation, the only Vault payout possible within one block. It is excluded from the web build.

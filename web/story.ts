@@ -19,10 +19,10 @@ type Scene = { tab: string; lead: string; lanes: [Lane, Lane] };
 
 const scenes = (): Scene[] => [
   {
-    tab: L("What the address is", "주소의 정체"),
+    tab: L("The address", "주소"),
     lead: L(
-      "Both look like 0x…, but different things stand behind them.",
-      "둘 다 0x…로 시작하지만, 주소 뒤에 있는 것이 다릅니다.",
+      "Both start with 0x. One comes from a key, the other from a deployed contract.",
+      "둘 다 0x로 시작합니다. 하나는 키에서 나오고, 하나는 배포한 컨트랙트에서 나옵니다.",
     ),
     lanes: [
       {
@@ -30,8 +30,8 @@ const scenes = (): Scene[] => [
         chips: [{ text: L("hash", "해시") }],
         box: ["user", "0x71C7…976F", L("Ordinary address", "일반 주소")],
         text: L(
-          "The address is computed from one ECDSA key. Whoever has that key has the money.",
-          "ECDSA 키 하나로 계산한 주소입니다. 그 키를 가진 사람이 돈을 가집니다.",
+          "Computed from an ECDSA key. Anyone with that key can spend the money.",
+          "ECDSA 키로 계산한 주소입니다. 그 키만 있으면 돈을 쓸 수 있습니다.",
         ),
       },
       {
@@ -39,25 +39,25 @@ const scenes = (): Scene[] => [
         chips: [{ text: L("deploy", "배포") }],
         box: ["shield", "0x4bE2…A1c9", L("Smart account", "스마트 계정")],
         text: L(
-          "The address is where a contract lives. No key owns it. The contract's rules decide who can pay.",
-          "컨트랙트가 배포된 위치입니다. 주소를 소유한 키는 없고, 컨트랙트의 규칙이 출금을 결정합니다.",
+          "The address of a contract. The contract's code decides when money can leave.",
+          "컨트랙트의 주소입니다. 언제 돈을 내보낼지는 컨트랙트 코드가 정합니다.",
         ),
       },
     ],
   },
   {
-    tab: L("You make a payment", "내가 결제할 때"),
-    lead: L(
-      "The same payment, checked in two different ways.",
-      "같은 결제라도 확인하는 방식이 다릅니다.",
-    ),
+    tab: L("Your payment", "내가 결제할 때"),
+    lead: L("You send 100 USDC.", "100 USDC를 보냅니다."),
     lanes: [
       {
         actor: ["user", L("You", "나")],
         chips: [{ text: "ECDSA", ok: true }],
         box: ["user", "100 USDC", L("Ordinary address", "일반 주소")],
         end: "paid",
-        text: L("One signature is enough.", "서명 하나면 충분합니다."),
+        text: L(
+          "One signature, and the money is sent.",
+          "서명 하나로 나갑니다.",
+        ),
       },
       {
         actor: ["user", L("You", "나")],
@@ -68,17 +68,17 @@ const scenes = (): Scene[] => [
         box: ["shield", "100 USDC", L("Smart account", "스마트 계정")],
         end: "paid",
         text: L(
-          "The contract pays only after checking both signatures. Your wallet makes them together.",
-          "컨트랙트가 두 서명을 모두 확인해야 돈이 나갑니다. 서명은 지갑이 한 번에 만듭니다.",
+          "The contract checks both signatures first. The wallet creates them together, so you confirm once.",
+          "컨트랙트가 서명 두 개를 확인한 뒤 내보냅니다. 지갑이 한꺼번에 서명하므로 확인은 한 번만 누르면 됩니다.",
         ),
       },
     ],
   },
   {
-    tab: L("Q-Day comes", "Q-Day가 오면"),
+    tab: L("If ECDSA is broken", "ECDSA가 깨지면"),
     lead: L(
-      "A future quantum computer works out your ECDSA key from its public key.",
-      "미래의 양자컴퓨터가 공개키에서 ECDSA 개인키를 알아냈다고 해봅시다.",
+      "Suppose a quantum computer has worked out your ECDSA private key.",
+      "양자컴퓨터가 내 ECDSA 개인키를 알아낸 경우입니다.",
     ),
     lanes: [
       {
@@ -88,8 +88,8 @@ const scenes = (): Scene[] => [
         box: ["user", "100 USDC", L("Ordinary address", "일반 주소")],
         end: "stolen",
         text: L(
-          "The forged signature passes. The money is gone.",
-          "위조한 서명이 통과합니다. 돈을 빼앗깁니다.",
+          "The forged signature is accepted and the money is taken.",
+          "위조한 서명이 통과되어 돈이 빠져나갑니다.",
         ),
       },
       {
@@ -102,8 +102,8 @@ const scenes = (): Scene[] => [
         box: ["shield", "100 USDC", L("Smart account", "스마트 계정")],
         end: "blocked",
         text: L(
-          "The attacker cannot make the SLH-DSA signature, so the contract refuses. The money stays.",
-          "SLH-DSA 서명은 만들 수 없으므로 컨트랙트가 거부합니다. 돈은 그대로 있습니다.",
+          "The SLH-DSA signature is missing, so the contract refuses.",
+          "SLH-DSA 서명이 없어서 컨트랙트가 거부합니다.",
         ),
       },
     ],
