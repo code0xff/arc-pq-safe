@@ -93,6 +93,17 @@ try {
   console.log("Korean translation complete");
   // The explainer plays by itself, and stays on a step the reader picks.
   await page.locator('nav a[href="#/home"]').click();
+  // The blast door needs both keys, and holds against a forged ECDSA key.
+  const isOpen = () =>
+    page.locator("#door").evaluate((d) => d.classList.contains("open"));
+  await page.locator('[data-key="ec"]').click();
+  assert.equal(await isOpen(), false);
+  await page.locator('[data-key="pq"]').click();
+  assert.equal(await isOpen(), true);
+  await page.locator(".door-attack").click();
+  await page.locator("#door.alarm").waitFor({ timeout: 10000 });
+  assert.equal(await isOpen(), false);
+  console.log("Blast door opens with two keys only");
   await page.locator('a[href="#understand"]').click();
   const current = (n: number) =>
     page.locator(`#story [data-step="${n}"][aria-pressed="true"]`);

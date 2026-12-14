@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -8,13 +8,36 @@
       content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://rpc.testnet.arc.io; worker-src 'self'; object-src 'none'; base-uri 'none'"
     />
     <title>ArQ Bunker</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="stylesheet" href="./web/style.css" />
   </head>
   <body>
     <header class="site-header">
       <div class="site-header-row">
         <a class="brand" href="#/home"
-          ><svg data-lucide="shield-check"></svg
+          ><svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle
+              cx="11"
+              cy="11"
+              r="8.5"
+              fill="#f7c600"
+              stroke="currentColor"
+              stroke-width="2.5"
+            />
+            <path
+              d="M11.0 14.0L11.0 19.5M8.4 9.5L3.6 6.7M13.6 9.5L18.4 6.7"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            />
+            <circle cx="11" cy="11" r="3" fill="currentColor" stroke="none" />
+            <path
+              d="M16 16l6 6"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3.5"
+              stroke-linecap="butt"
+            /></svg
           ><span>Ar<em>Q</em> Bunker</span>
         </a>
         <nav aria-label="Workspace">
@@ -80,26 +103,13 @@
               <a class="button lg" href="#understand" data-t>How it works</a>
             </div>
           </div>
-          <div class="hero-visual reveal" aria-hidden="true">
-            <div class="orbit"><i></i><i></i><i></i></div>
-            <div class="mock">
-              <div class="mock-top">
-                <span class="mock-chip">Vault</span>
-                <span class="mock-dot"></span>
-              </div>
-              <span class="mock-label" data-t>Balance</span>
-              <b class="mock-balance">1,250.00 <small>USDC</small></b>
-              <div class="mock-sigs">
-                <span class="sig s1"><svg data-lucide="check"></svg>ECDSA</span>
-                <span class="sig s2"
-                  ><svg data-lucide="check"></svg>SLH-DSA</span
-                >
-              </div>
-            </div>
+          <div class="hero-visual reveal">
+            <div id="door" class="door"></div>
           </div>
         </div>
 
         <div class="guide-head" id="understand">
+          <span class="level" aria-hidden="true">B1</span>
           <h2 data-t>What makes it post-quantum?</h2>
           <p data-t>
             Not the address itself. What changes is who is allowed to move the
@@ -159,6 +169,7 @@
         </ul>
 
         <div class="guide-head" id="how">
+          <span class="level" aria-hidden="true">B2</span>
           <h2 data-t>Up and running in four steps</h2>
           <p data-t>The wallet walks you through each one.</p>
         </div>

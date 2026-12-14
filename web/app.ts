@@ -1,5 +1,6 @@
 import { icon, type IconName } from "./icons.ts";
 import { renderStory } from "./story.ts";
+import { renderDoor } from "./door.ts";
 import type {
   SignedBundle,
   Backup,
@@ -1940,6 +1941,7 @@ function revealHome() {
 function setLang(next: Lang) {
   applyLang(next);
   renderStory();
+  renderDoor();
   localStorage.lang = next;
   $("langCode").textContent = next.toUpperCase();
   document
@@ -1981,9 +1983,8 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-let theme =
-  localStorage.theme ||
-  (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+// The bunker is dark unless the visitor turns the light on.
+let theme = localStorage.theme || "dark";
 document.documentElement.dataset.theme = theme;
 $("theme").onclick = () => {
   theme = theme === "dark" ? "light" : "dark";
@@ -2003,6 +2004,7 @@ nav.insertAdjacentHTML(
 );
 applyLang(initialLang());
 renderStory();
+renderDoor();
 $("langCode").textContent = getLang().toUpperCase();
 document
   .querySelectorAll("[data-set-lang]")
