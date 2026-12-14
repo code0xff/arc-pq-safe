@@ -754,7 +754,7 @@ async function dashboard() {
         : ""
     }
     <div class="balance-card">
-      <div class="balance-emblem" aria-hidden="true">${icon("bunker")}</div>
+      <div class="balance-art" aria-hidden="true"></div>
       <div class="balance-top">
         <span class="badge">${a?.isVault ? icon("clock") : icon("bolt")}${kindLabel}</span>
         ${switcher}
