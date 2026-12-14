@@ -64,6 +64,8 @@ const rpc = new JsonRpcProvider(RPC, CHAIN, {
   // Balances are read right after a receipt; never serve a pre-block answer.
   cacheTimeout: -1,
 });
+// Arc makes a block about twice a second; the default of 4 s delays receipts.
+rpc.pollingInterval = 1000;
 const pq = new Contract(
   "0x1800000000000000000000000000000000000004",
   ["function verifySlhDsaSha2128s(bytes,bytes,bytes) view returns(bool)"],
@@ -194,15 +196,11 @@ function ago(ts?: number) {
 /* ───────────── Chain helpers ───────────── */
 
 type Recovery = { address?: string; next?: string; after: number };
-async function account(addrText: string) {
-  const addr = getAddress(addrText.trim());
-  const c = new Contract(addr, vault.abi, rpc);
-  const [owner, key, balance, nonce] = await Promise.all([
-    c.ecdsaSigner(),
-    c.pqPublicKey(),
-    rpc.getBalance(addr),
-    c.nonce(),
-  ]);
+/** Deployed code cannot change, so each account is checked once per visit. */
+const kinds = new Map<string, { isVault: boolean; current: boolean }>();
+async function accountKind(addr: string) {
+  const seen = kinds.get(addr);
+  if (seen) return seen;
   // Compare the runtime with the compiler output, masking only immutable values.
   const code = (await rpc.getCode(addr)).slice(2).toLowerCase();
   const { default: templates } = await import("../generated/templates.json");
@@ -222,9 +220,25 @@ async function account(addrText: string) {
       t.size * 2 === code.length && keccak256("0x" + mask(t.refs)) === t.hash,
   );
   if (!known && !old) throw Error("Unknown account implementation.");
-  const isVault = (known ?? old)[0] === "PQVault";
+  const kind = {
+    isVault: (known ?? old)[0] === "PQVault",
+    current: Boolean(known),
+  };
+  kinds.set(addr, kind);
+  return kind;
+}
+async function account(addrText: string) {
+  const addr = getAddress(addrText.trim());
+  const c = new Contract(addr, vault.abi, rpc);
+  const [owner, key, balance, nonce] = await Promise.all([
+    c.ecdsaSigner(),
+    c.pqPublicKey(),
+    rpc.getBalance(addr),
+    c.nonce(),
+  ]);
+  const { isVault, current } = await accountKind(addr);
   let recovery: Recovery | undefined;
-  if (isVault && known) {
+  if (isVault && current) {
     const [address, next, after] = await Promise.all([
       c.recoveryAddress(),
       c.pendingRecovery(),
@@ -396,31 +410,33 @@ const reqKey = (a: string) => "requests:" + a.toLowerCase();
 const actKey = (a: string) => "activity:" + a.toLowerCase();
 const scanKey = (a: string) => "scanned:" + a.toLowerCase();
 
-const WINDOW = 999;
+// Arc serves up to 10,000 blocks per log query. Many small queries at once hit
+// its rate limit, so read the whole range with one query per source.
+const LOOKBACK = 9000;
 const transferTopic = eventTopic("Transfer(address,address,uint256)");
+/** One scan at a time; overlapping ones would record the same event twice. */
+let scans: Promise<void> = Promise.resolve();
+const scan = (a: Info) =>
+  (scans = scans.catch(() => {}).then(() => scanBlocks(a)));
 /** Scan new blocks for this account's events and incoming transfers. */
-async function scan(a: Info) {
+async function scanBlocks(a: Info) {
   const latest = await rpc.getBlockNumber();
-  const from = Math.max(
-    local.get<number>(scanKey(a.addr), latest - WINDOW * 8) + 1,
-    latest - WINDOW * 8,
+  const fromBlock = Math.max(
+    local.get<number>(scanKey(a.addr), 0) + 1,
+    latest - LOOKBACK,
     0,
   );
-  const ranges: [number, number][] = [];
-  for (let s = from; s <= latest; s += WINDOW + 1)
-    ranges.push([s, Math.min(s + WINDOW, latest)]);
+  if (fromBlock > latest) return;
+  const range = { fromBlock, toBlock: latest };
   const logs = (
-    await Promise.all(
-      ranges.flatMap(([fromBlock, toBlock]) => [
-        rpc.getLogs({ fromBlock, toBlock, address: a.addr }),
-        rpc.getLogs({
-          fromBlock,
-          toBlock,
-          address: "0xfffffffffffffffffffffffffffffffffffffffe",
-          topics: [transferTopic, null, zeroPadValue(a.addr, 32)],
-        }),
-      ]),
-    )
+    await Promise.all([
+      rpc.getLogs({ ...range, address: a.addr }),
+      rpc.getLogs({
+        ...range,
+        address: "0xfffffffffffffffffffffffffffffffffffffffe",
+        topics: [transferTopic, null, zeroPadValue(a.addr, 32)],
+      }),
+    ])
   ).flat();
   const items = local.get<Item[]>(actKey(a.addr), []);
   const reqs = local.get<Req[]>(reqKey(a.addr), []);
@@ -1115,8 +1131,11 @@ function tickRequests() {
 }
 let recoveryHtml = "";
 setInterval(tickRequests, 1000);
+let polling = false;
 setInterval(async () => {
-  if (document.hidden || !state.me) return;
+  // Never stack polls: a slow network would only get slower.
+  if (polling || document.hidden || !state.me) return;
+  polling = true;
   try {
     if (state.view === "fund") {
       const gas = await rpc.getBalance(state.me.address);
@@ -1152,10 +1171,12 @@ setInterval(async () => {
         const html = recoveryCard(state.info);
         if (recoveryHtml !== html) card.innerHTML = recoveryHtml = html;
       }
-      loadFeed();
+      await loadFeed();
     }
   } catch {
     /* network hiccup: try again next tick */
+  } finally {
+    polling = false;
   }
 }, 4000);
 
