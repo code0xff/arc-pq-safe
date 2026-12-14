@@ -11,18 +11,28 @@ const KO: Record<string, string> = {
   Advanced: "고급",
   "<i></i>Arc Testnet": "<i></i>Arc 테스트넷",
   "Arc Testnet · Experimental": "Arc 테스트넷 · 실험 버전",
-  "A USDC wallet built for the quantum era": "양자 시대를 대비한 USDC 지갑",
-  "Every payment needs two signatures: a classic ECDSA key and a post-quantum SLH-DSA key. Both are created and encrypted in your browser. Even if ECDSA is broken one day, your funds stay put.":
-    "모든 결제에는 서명 두 개가 필요합니다. 기존 ECDSA 키와 양자내성 SLH-DSA 키입니다. 두 키 모두 브라우저에서 만들어지고 암호화됩니다. 언젠가 ECDSA가 깨지더라도 자산은 그대로 지켜집니다.",
+  "Experience a post-quantum wallet yourself": "양자내성 지갑, 직접 써보세요",
+  "Your USDC sits in a smart account: a contract on Arc that pays out only when a classic ECDSA signature and a post-quantum SLH-DSA signature are both valid. If ECDSA is broken one day, that key alone cannot move the account's funds.":
+    "USDC를 스마트 계정에 보관합니다. 기존 ECDSA 서명과 양자내성 SLH-DSA 서명이 모두 맞아야만 돈을 내보내는 Arc의 컨트랙트입니다. 언젠가 ECDSA가 깨지더라도 그 키만으로는 계정의 돈을 옮길 수 없습니다.",
   "Open wallet": "지갑 열기",
   "How it works": "작동 방식",
   Balance: "잔고",
+  "What makes it post-quantum?": "무엇이 양자내성일까요?",
+  "Not the address itself. What changes is who is allowed to move the money.":
+    "주소 자체가 아니라, 돈을 움직일 수 있는 조건이 다릅니다.",
+  "What this does not protect": "이 방식으로 보호되지 않는 것",
+  "Your fee address is an ordinary ECDSA address, so keep only a little USDC there.":
+    "수수료 주소는 일반 ECDSA 주소입니다. USDC를 조금만 넣어 두세요.",
+  "The chain itself, such as how Arc agrees on blocks, is outside what an account contract can protect.":
+    "블록 합의 같은 체인 자체의 보안은 계정 컨트랙트가 보호할 수 없습니다.",
+  "If someone gets your backup file and password, they have both keys.":
+    "백업 파일과 비밀번호를 함께 빼앗기면 두 키를 모두 빼앗깁니다.",
   "Two keys, one approval": "두 개의 키, 하나의 승인",
   "The contract checks an EIP-712 ECDSA signature and an SLH-DSA-SHA2-128s signature over the same payment. One alone moves nothing.":
     "컨트랙트가 같은 결제에 대한 EIP-712 ECDSA 서명과 SLH-DSA-SHA2-128s 서명을 모두 확인합니다. 하나만으로는 아무것도 옮길 수 없습니다.",
   "Wallet or Vault": "Wallet 또는 Vault",
-  "A Wallet pays out immediately. A Vault holds each withdrawal for a delay, so you can cancel it or move everything to your recovery address.":
-    "Wallet은 바로 송금합니다. Vault는 출금마다 대기 시간을 두므로, 그 사이에 취소하거나 전액을 복구 주소로 옮길 수 있습니다.",
+  "Two kinds of smart account. A Wallet pays out immediately. A Vault holds each withdrawal for a delay, so you can cancel it or move everything to your recovery address.":
+    "스마트 계정은 두 종류입니다. Wallet은 바로 송금합니다. Vault는 출금마다 대기 시간을 두므로, 그 사이에 취소하거나 전액을 복구 주소로 옮길 수 있습니다.",
   "No extension, no server": "확장 프로그램도, 서버도 없이",
   "Nothing to install. A static page talks straight to Arc, and your keys never leave this browser unencrypted.":
     "설치할 것이 없습니다. 정적 페이지가 Arc와 직접 통신하고, 키는 암호화되지 않은 채로 브라우저 밖에 나가지 않습니다.",
@@ -32,11 +42,11 @@ const KO: Record<string, string> = {
   "The wallet creates your two keys and encrypts them with this password. You will use it to unlock the wallet.":
     "지갑이 두 키를 만들고 이 비밀번호로 암호화합니다. 지갑을 열 때 이 비밀번호를 씁니다.",
   "Add test USDC for fees": "수수료용 테스트 USDC 받기",
-  "Arc charges fees in USDC. Copy your fee address and get free test USDC from the Circle faucet. The wallet notices it arrive.":
-    "Arc는 수수료를 USDC로 냅니다. 수수료 주소를 복사해 Circle faucet에서 무료 테스트 USDC를 받으세요. 도착하면 지갑이 알아서 확인합니다.",
+  "Arc charges fees in USDC. They are paid from your fee address, an ordinary ECDSA address. Get free test USDC for it from the Circle faucet.":
+    "Arc는 수수료를 USDC로 냅니다. 수수료는 일반 ECDSA 주소인 수수료 주소에서 나갑니다. Circle faucet에서 이 주소로 무료 테스트 USDC를 받으세요.",
   "Choose Wallet or Vault": "Wallet 또는 Vault 고르기",
-  "Pick instant payments or a safety delay. The wallet deploys your account on Arc and checks it.":
-    "즉시 송금과 안전 대기 시간 중 고르세요. 지갑이 Arc에 계정을 만들고 확인합니다.",
+  "Pick instant payments or a safety delay. The wallet deploys your smart account on Arc and checks it.":
+    "즉시 송금과 안전 대기 시간 중 고르세요. 지갑이 Arc에 스마트 계정을 배포하고 확인합니다.",
   "Save your backup": "백업 저장하기",
   "Download one backup file. With it and your password you can restore the wallet in any browser.":
     "백업 파일 하나를 내려받으세요. 이 파일과 비밀번호만 있으면 어느 브라우저에서든 지갑을 복원할 수 있습니다.",

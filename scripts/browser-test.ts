@@ -91,6 +91,17 @@ try {
   });
   assert.deepEqual(missing, []);
   console.log("Korean translation complete");
+  // The explainer plays by itself, and stays on a step the reader picks.
+  await page.locator('nav a[href="#/home"]').click();
+  await page.locator('a[href="#understand"]').click();
+  const current = (n: number) =>
+    page.locator(`#story [data-step="${n}"][aria-pressed="true"]`);
+  await current(1).waitFor({ timeout: 15000 });
+  await page.locator('#story [data-step="2"]').click();
+  await page.waitForTimeout(8000);
+  assert(await current(2).isVisible());
+  assert.match(await page.locator(".scene.on").innerText(), /차단됨/);
+  console.log("Explainer plays and stops on the chosen step");
 } finally {
   await browser.close();
   srv.httpServer.close();

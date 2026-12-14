@@ -1430,6 +1430,409 @@ nav {
   margin-bottom: 6px;
 }
 
+/* ───────── Explainer ───────── */
+
+.story {
+  display: grid;
+  gap: 18px;
+  margin-bottom: 12px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+#understand {
+  scroll-margin-top: 80px;
+}
+
+.story-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.story-tabs button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  height: auto;
+  min-height: 44px;
+  padding: 8px 12px;
+  overflow: hidden;
+  color: var(--muted);
+  text-align: left;
+  white-space: normal;
+}
+
+.story-tabs i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--soft);
+  font: 600 11.5px var(--mono);
+}
+
+.story-tabs button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.story-tabs button[aria-pressed="true"] i {
+  background: var(--accent);
+  color: var(--on-ink);
+}
+
+.story-tabs u {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.story.playing .story-tabs button[aria-pressed="true"] u {
+  animation: story-progress 7s linear forwards paused;
+}
+
+.story.playing.in-view .story-tabs button[aria-pressed="true"] u {
+  animation-play-state: running;
+}
+
+/* Scenes share one grid cell, so the height never jumps between steps. */
+.story-stage {
+  display: grid;
+}
+
+.scene {
+  display: grid;
+  grid-area: 1 / 1;
+  align-content: start;
+  gap: 14px;
+  visibility: hidden;
+}
+
+.scene.on {
+  visibility: visible;
+}
+
+.scene-lead {
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.lanes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.lane {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 18px 16px;
+  border-radius: 12px;
+  background: var(--soft);
+}
+
+.lane-flow {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) 132px;
+  align-items: center;
+  gap: 8px;
+}
+
+.lane-actor {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.lane-actor span {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.lane-actor .ic,
+.lane-box > .ic {
+  width: 22px;
+  height: 22px;
+}
+
+.lane-actor.bad span {
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface));
+  color: var(--danger);
+}
+
+.lane-actor small,
+.lane-box small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.lane-track {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  min-height: 96px;
+}
+
+.lane-track::before {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: 2px dashed var(--line);
+}
+
+.lane-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--surface);
+  font: 500 11.5px var(--mono);
+  white-space: nowrap;
+}
+
+.lane-chip .ic {
+  width: 14px;
+  height: 14px;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--ok);
+  color: #fff;
+  stroke-width: 3;
+}
+
+.lane-chip.no {
+  border-color: var(--danger);
+  border-style: dashed;
+}
+
+.lane-chip.no .ic {
+  background: var(--danger);
+}
+
+.lane-box {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 14px 8px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  text-align: center;
+}
+
+.lane-box > .ic {
+  margin-bottom: 4px;
+  color: var(--accent);
+}
+
+.lane-box b {
+  font: 600 13px var(--mono);
+}
+
+.lane-box em {
+  position: absolute;
+  top: -12px;
+  right: -6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: #15803d;
+  color: #fff;
+  font: 600 11.5px var(--sans);
+}
+
+.lane-box em .ic {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+
+.stolen .lane-box {
+  border-color: var(--danger);
+}
+
+.stolen .lane-box em {
+  background: var(--danger);
+}
+
+.stolen .lane-box b {
+  color: var(--danger);
+  text-decoration: line-through;
+}
+
+.blocked .lane-box {
+  border-color: var(--ok);
+}
+
+.lane > p {
+  font-size: 13.5px;
+}
+
+.on .lane-actor {
+  animation: rise 400ms var(--ease) backwards;
+}
+
+.on .lane-chip {
+  animation: story-travel 900ms var(--ease) 600ms backwards;
+}
+
+.on .lane-chip .ic {
+  animation: pop 400ms var(--spring) 1700ms backwards;
+}
+
+.on .lane-chip + .lane-chip {
+  animation-delay: 1000ms;
+}
+
+.on .lane-chip + .lane-chip .ic {
+  animation-delay: 2200ms;
+}
+
+.on .made .lane-box {
+  animation: pop 500ms var(--spring) 1500ms backwards;
+}
+
+.on .lane-box em {
+  animation: pop 450ms var(--spring) 2900ms backwards;
+}
+
+.on .stolen .lane-box {
+  animation: story-edge 2900ms step-end;
+}
+
+.on .blocked .lane-box {
+  animation:
+    story-edge 2900ms step-end,
+    shake 450ms var(--ease) 2700ms;
+}
+
+.on .stolen .lane-box b {
+  animation: story-intact 2900ms step-end;
+}
+
+.on .lane > p {
+  animation: fade 500ms var(--ease) 3200ms backwards;
+}
+
+.on .made > p {
+  animation-delay: 2000ms;
+}
+
+@keyframes story-progress {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes story-travel {
+  from {
+    opacity: 0;
+    transform: translateX(-56px);
+  }
+}
+
+/* Keep the outcome hidden until the signatures have been checked. */
+@keyframes story-edge {
+  from {
+    border-color: var(--line);
+  }
+}
+
+@keyframes story-intact {
+  from {
+    color: var(--ink);
+    text-decoration: none;
+  }
+}
+
+.story-play {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.story-limits {
+  margin-bottom: 72px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.story-limits h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.story-limits ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+@media (max-width: 960px) {
+  .lanes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 719px) {
+  #understand {
+    scroll-margin-top: 112px;
+  }
+
+  .story {
+    padding: 12px;
+  }
+
+  .story-tabs button {
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 4px;
+    padding: 8px 4px;
+    font-size: 12px;
+    text-align: center;
+  }
+
+  .lane {
+    padding: 18px 10px 14px;
+  }
+
+  .lane-flow {
+    grid-template-columns: 60px minmax(0, 1fr) 118px;
+    gap: 4px;
+  }
+}
+
 /* ───────── Wallet app ───────── */
 
 #app {
@@ -2845,6 +3248,7 @@ button.danger {
   *::before,
   *::after {
     animation-duration: 1ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }
@@ -2852,6 +3256,10 @@ button.danger {
   .reveal {
     opacity: 1;
     transform: none;
+  }
+
+  .story-play {
+    display: none;
   }
 }
 

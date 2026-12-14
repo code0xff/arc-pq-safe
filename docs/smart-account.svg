@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 372" role="img" aria-labelledby="t d">
+<title id="t">What happens if ECDSA is broken</title>
+<desc id="d">An attacker forges an ECDSA signature. An ordinary address accepts it and the money is stolen. A smart account also asks for an SLH-DSA signature, which the attacker cannot make, so the payment is blocked.</desc>
+<style>
+svg{--bg:#fff;--lane:#f4f4f5;--line:#d4d4d8;--ink:#171719;--muted:#606066;--bad:#fde3e3}
+@media (prefers-color-scheme:dark){svg{--bg:#19191b;--lane:#232326;--line:#46464c;--ink:#f2f2f3;--muted:#a3a3aa;--bad:#452022}}
+text{fill:var(--ink);font:14px system-ui,-apple-system,"Segoe UI",sans-serif}
+.h{font-size:18px;font-weight:600}.s{fill:var(--muted);font-size:13px}.m{text-anchor:middle}
+.mono{font:600 14px ui-monospace,SFMono-Regular,Menlo,monospace}.b{font-size:17px}
+.tag{fill:#fff;font-size:12.5px;font-weight:600}
+.bg,.box,.pill{fill:var(--bg);stroke:var(--line)}.lane{fill:var(--lane)}.bad{fill:var(--bad)}
+.no{stroke:#dc2626;stroke-dasharray:4 3}
+.atom{fill:none;stroke:#dc2626;stroke-width:2}
+.dash{fill:none;stroke:var(--line);stroke-width:2;stroke-dasharray:5 5}
+.ok{fill:#16a34a}.err{fill:#dc2626}.dark{fill:#15803d}
+.w{fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.edge{fill:none;stroke-width:2}.e,.strike{stroke:#dc2626;stroke-width:2}.g{stroke:#16a34a}
+.chip{animation:go0 9s infinite}.c1{animation-name:go1}
+.mark{animation:at30 9s infinite}.k1{animation-name:at38}
+.late{animation:at48 9s infinite}
+@keyframes go0{0%,6%{opacity:0;transform:translateX(-150px)}18%,94%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes go1{0%,12%{opacity:0;transform:translateX(-150px)}24%,94%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes at30{0%,26%{opacity:0}30%,94%{opacity:1}100%{opacity:0}}
+@keyframes at38{0%,34%{opacity:0}38%,94%{opacity:1}100%{opacity:0}}
+@keyframes at48{0%,44%{opacity:0}48%,94%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<rect class="bg" x=".5" y=".5" width="799" height="371" rx="16"/>
+<text class="h" x="24" y="38">If a quantum computer breaks ECDSA</text>
+<g transform="translate(0 60)"><rect class="lane" x="20" y="0" width="760" height="132" rx="14"/><circle class="bad" cx="90" cy="54" r="25"/><g class="atom"><circle cx="90" cy="54" r="2.5"/><ellipse cx="90" cy="54" rx="15" ry="6" transform="rotate(45 90 54)"/><ellipse cx="90" cy="54" rx="15" ry="6" transform="rotate(-45 90 54)"/></g><text class="s m" x="90" y="102">Attacker</text><path class="dash" d="M140 66H560"/><g class="chip c0"><rect class="pill" x="290" y="51" width="130" height="30" rx="15"/><text class="mono" x="324" y="71">ECDSA</text><g class="mark k0"><circle class="ok" cx="308" cy="66" r="9"/><path class="w" d="M304 66l3 3 5-6"/></g></g><rect class="box" x="570" y="20" width="180" height="92" rx="12"/><rect class="edge e late" x="570" y="20" width="180" height="92" rx="12"/><text class="mono b m" x="660" y="64">100 USDC</text><path class="strike late" d="M618 59h84"/><text class="s m" x="660" y="90">Ordinary address</text><g class="late"><rect class="err" x="672" y="8" width="84" height="25" rx="12.500"/><text class="tag m" x="714" y="25">Stolen</text></g></g>
+<g transform="translate(0 212)"><rect class="lane" x="20" y="0" width="760" height="132" rx="14"/><circle class="bad" cx="90" cy="54" r="25"/><g class="atom"><circle cx="90" cy="54" r="2.5"/><ellipse cx="90" cy="54" rx="15" ry="6" transform="rotate(45 90 54)"/><ellipse cx="90" cy="54" rx="15" ry="6" transform="rotate(-45 90 54)"/></g><text class="s m" x="90" y="102">Attacker</text><path class="dash" d="M140 66H560"/><g class="chip c0"><rect class="pill" x="290" y="32" width="130" height="30" rx="15"/><text class="mono" x="324" y="52">ECDSA</text><g class="mark k0"><circle class="ok" cx="308" cy="47" r="9"/><path class="w" d="M304 47l3 3 5-6"/></g></g><g class="chip c1"><rect class="pill no" x="290" y="70" width="130" height="30" rx="15"/><text class="mono" x="324" y="90">SLH-DSA</text><g class="mark k1"><circle class="err" cx="308" cy="85" r="9"/><path class="w" d="M304.500 81.5l7 7m0-7l-7 7"/></g></g><rect class="box" x="570" y="20" width="180" height="92" rx="12"/><rect class="edge g late" x="570" y="20" width="180" height="92" rx="12"/><text class="mono b m" x="660" y="64">100 USDC</text><text class="s m" x="660" y="90">Smart account</text><g class="late"><rect class="dark" x="672" y="8" width="84" height="25" rx="12.500"/><text class="tag m" x="714" y="25">Blocked</text></g></g>
+</svg>
