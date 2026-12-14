@@ -12,8 +12,8 @@ const KO: Record<string, string> = {
   "Switch light or dark": "밝은 화면 / 어두운 화면",
   "<i></i>Arc Testnet": "<i></i>Arc 테스트넷",
   "Arc Testnet · Experimental": "Arc 테스트넷 · 실험 버전",
-  "A USDC wallet that prepares for quantum computers":
-    "양자컴퓨터에 대비한 USDC 지갑",
+  "A bunker for your assets in the quantum age":
+    "양자컴퓨터 시대, 내\u00a0자산을 위한 벙커",
   "Arc + Quantum = ArQ": "Arc + Quantum(양자) = ArQ",
   "An independent project, not affiliated with Circle or Arc.":
     "Circle이나 Arc와 관계없이 만든 독립 프로젝트입니다.",
