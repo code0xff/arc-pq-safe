@@ -2363,10 +2363,13 @@ a.mini {
 #feedback {
   --status: var(--accent);
   position: fixed;
-  inset: auto auto max(18px, env(safe-area-inset-bottom)) 50%;
+  /* Below the header, clear of the buttons and the phone's thumb area. */
+  inset: calc(66px + env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right)) auto auto;
   z-index: 60;
   display: block;
-  width: min(510px, calc(100% - 32px));
+  width: fit-content;
+  max-width: min(380px, calc(100% - 32px));
   max-height: 30dvh;
   padding: 13px 16px;
   border-inline-start: 3px solid var(--status);
@@ -2378,7 +2381,6 @@ a.mini {
   color: var(--ink);
   overflow: auto;
   overflow-wrap: anywhere;
-  transform: translateX(-50%);
   transition:
     opacity 200ms var(--ease),
     transform 200ms var(--ease);
@@ -2393,7 +2395,7 @@ a.mini {
 #feedback:not([data-show="true"]) {
   visibility: hidden;
   opacity: 0;
-  transform: translate(-50%, 10px);
+  transform: translateY(-10px);
   pointer-events: none;
 }
 button[data-loading]::after,
