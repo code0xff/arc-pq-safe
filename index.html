@@ -87,11 +87,14 @@
         <div class="hero">
           <div class="hero-copy">
             <p class="eyebrow reveal" data-t>Arc Testnet · Experimental</p>
-            <h1 class="reveal" data-t>A wallet with two keys</h1>
+            <h1 class="reveal" data-t>
+              A USDC wallet that prepares for quantum computers
+            </h1>
             <p class="lead reveal" data-t>
-              One is ECDSA, the key wallets use today. The other is SLH-DSA,
-              made to hold up against quantum computers. USDC leaves your
-              account only when both have signed. You can try it on Arc Testnet.
+              Sending USDC from this wallet takes two signatures. One is ECDSA,
+              which most wallets use today. The other is SLH-DSA, which is
+              designed to withstand attacks by quantum computers. You can try it
+              yourself on Arc Testnet.
             </p>
             <div class="actions reveal">
               <a class="button primary lg" href="#/wallet" data-t
@@ -108,27 +111,28 @@
         <div class="guide-head" id="understand">
           <h2 data-t>How it differs from an ordinary wallet</h2>
           <p data-t>
-            The address looks the same. The rule for moving the money is
-            different.
+            The address looks like any other, but sending money from it requires
+            different signatures.
           </p>
         </div>
         <div id="story" class="story"></div>
         <div class="story-limits">
           <h3>
             <svg data-lucide="triangle-alert"></svg
-            ><span data-t>What this does not protect</span>
+            ><span data-t>What this wallet cannot protect you from</span>
           </h3>
           <ul>
             <li data-t>
-              The fee address is an ordinary ECDSA address. Keep only a little
-              USDC in it.
+              The fee address is an ordinary ECDSA address, so it is best to
+              keep only a little USDC there.
             </li>
             <li data-t>
-              An account contract cannot protect Arc itself, for example how
-              blocks are agreed.
+              It cannot prevent problems in the Arc chain itself, such as how
+              blocks are agreed on.
             </li>
             <li data-t>
-              Someone with your backup file and password has both keys.
+              Anyone who gets both your backup file and your password can use
+              both keys.
             </li>
           </ul>
         </div>
@@ -140,18 +144,18 @@
             ></span>
             <b data-t>Both signatures are checked</b>
             <span data-t
-              >For every payment the contract checks an EIP-712 ECDSA signature
-              and an SLH-DSA-SHA2-128s signature. If either is missing, it
-              refuses.</span
+              >The contract checks an EIP-712 ECDSA signature and an
+              SLH-DSA-SHA2-128s signature for every payment. If either one is
+              missing, the money does not move.</span
             >
           </li>
           <li class="reveal">
             <span class="feature-icon"><svg data-lucide="clock"></svg></span>
             <b data-t>Wallet or Vault</b>
             <span data-t
-              >A Wallet pays right away. A Vault waits 1 or 24 hours before each
-              withdrawal. During that time you can cancel it or move the balance
-              to your recovery address.</span
+              >A Wallet sends payments right away. A Vault waits 1 or 24 hours
+              after you request a withdrawal, and until then you can cancel it
+              or move the balance to your recovery address.</span
             >
           </li>
           <li class="reveal">
@@ -160,44 +164,45 @@
             ></span>
             <b data-t>Runs in the browser</b>
             <span data-t
-              >There is no extension to install and no server of ours. The page
-              connects to Arc directly. Keys are stored encrypted in this
-              browser.</span
+              >You do not need to install an extension, and we do not run a
+              server. This page connects directly to Arc, and your keys are
+              stored encrypted in your browser.</span
             >
           </li>
         </ul>
 
         <div class="guide-head" id="how">
           <h2 data-t>Getting started</h2>
-          <p data-t>It takes a few minutes.</p>
+          <p data-t>Creating a wallet takes a few minutes.</p>
         </div>
         <ol class="steps">
           <li class="reveal">
             <h3 data-t>Set a password</h3>
             <p data-t>
-              Two keys are created and encrypted with this password. You need it
-              each time you open the wallet.
+              The wallet creates two keys and encrypts them with this password.
+              You will enter it each time you open the wallet.
             </p>
           </li>
           <li class="reveal">
             <h3 data-t>Add test USDC for fees</h3>
             <p data-t>
-              Arc charges fees in USDC. Get free test USDC from the Circle
+              Fees on Arc are paid in USDC. Get free test USDC from the Circle
               faucet and send it to your fee address.
             </p>
           </li>
           <li class="reveal">
             <h3 data-t>Choose Wallet or Vault</h3>
             <p data-t>
-              A Wallet sends right away, a Vault waits first. Your choice is
-              deployed on Arc as a contract.
+              Choose a Wallet to send right away, or a Vault to add a waiting
+              period before withdrawals. The account is deployed on Arc as a
+              contract.
             </p>
           </li>
           <li class="reveal">
             <h3 data-t>Save your backup</h3>
             <p data-t>
-              Download the backup file. You need it and your password to open
-              the wallet in another browser.
+              Download the backup file and keep it somewhere safe. To open the
+              wallet in another browser, you need this file and your password.
             </p>
           </li>
         </ol>
@@ -205,12 +210,13 @@
         <div class="card notice reveal">
           <h2>
             <svg data-lucide="triangle-alert"></svg
-            ><span data-t>Please note</span>
+            ><span data-t>Before you use it</span>
           </h2>
           <p data-t>
-            Clearing this site's browser data deletes your keys. Without the
-            backup file and password the funds cannot be recovered, by us or
-            anyone else. This is experimental software, so use test USDC only.
+            If you clear this site's data in your browser, your keys are deleted
+            too. Without the backup file and password, nobody can recover them,
+            including us. This is still experimental, so please use test USDC
+            only.
           </p>
         </div>
       </section>
@@ -224,8 +230,8 @@
           <p class="eyebrow" data-t>Advanced</p>
           <h1 data-t>Tools and backups</h1>
           <p data-t>
-            Saved backups, offline signing, and manual checks of requests and
-            signatures. You can use the wallet without this page.
+            Manage saved backups, sign payments offline, and check requests and
+            signatures yourself. You do not need these tools for everyday use.
           </p>
         </div>
         <div class="columns">
@@ -331,7 +337,7 @@
         <span>ArQ Bunker</span><span data-t>Arc + Quantum = ArQ</span>
         <span data-t>Arc Testnet · Experimental</span>
         <span data-t
-          >Independent project, not affiliated with Circle or Arc.</span
+          >An independent project, not affiliated with Circle or Arc.</span
         >
       </div>
     </footer>
