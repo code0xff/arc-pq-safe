@@ -33,6 +33,10 @@
   --recess: light-dark(#f0ede5, #151719);
   --line: light-dark(#d9d3c6, #34393c);
   --edge: light-dark(#8c8475, #727b80);
+  /* Quiet outline and fill for buttons and cards; inputs keep --edge. */
+  --hair: light-dark(rgb(33 31 27 / 0.13), rgb(255 255 255 / 0.09));
+  --wash: light-dark(rgb(33 31 27 / 0.045), rgb(255 255 255 / 0.055));
+  --wash-hot: light-dark(rgb(33 31 27 / 0.09), rgb(255 255 255 / 0.11));
   --glint: light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.085));
   --ink: light-dark(#211f1b, #f4f1e9);
   --muted: light-dark(#56524a, #b1b1ad);
@@ -50,8 +54,8 @@
   --danger-solid: #9c302a;
   --focus: light-dark(#875900, #ffda7b);
   --shadow: 0 1px 1px rgb(0 0 0 / 0.14), 0 16px 32px -22px rgb(0 0 0 / 0.43);
-  --panel: 12px;
-  --control: 6px;
+  --panel: 16px;
+  --control: 9px;
   --content: 1260px;
   --gutter: clamp(18px, 4vw, 52px);
   --ease: cubic-bezier(0.2, 0.65, 0.25, 1);
@@ -345,12 +349,13 @@ button,
   min-height: 40px;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 8px 15px;
-  border: 1px solid var(--edge);
+  gap: 7px;
+  padding: 8px 16px;
+  border: 1px solid var(--hair);
   border-radius: var(--control);
-  background: linear-gradient(180deg, var(--raised), var(--surface));
+  background: var(--wash);
   color: var(--ink);
+  font-size: 14px;
   font-weight: 600;
   text-align: center;
   text-decoration: none;
@@ -362,8 +367,7 @@ button,
 }
 button:not(:disabled):hover,
 .button:hover {
-  border-color: var(--accent);
-  background: var(--raised);
+  background: var(--wash-hot);
 }
 button:disabled {
   cursor: default;
@@ -373,23 +377,28 @@ button:disabled {
 }
 button.primary:not(:disabled),
 .button.primary {
-  border-color: #ad7832;
-  background: linear-gradient(180deg, var(--gold-hot), var(--gold));
+  border-color: transparent;
+  background: var(--gold);
   color: var(--coal);
-  box-shadow:
-    inset 0 1px 0 #ffe4a4,
-    0 3px 8px rgb(0 0 0 / 0.13);
 }
 button.primary:not(:disabled):hover,
 .button.primary:hover {
-  background: #ffdf8f;
+  background: var(--gold-hot);
 }
 button.danger:not(:disabled) {
-  border-color: #a74b42;
+  border-color: transparent;
+  background: var(--danger-fill);
+  color: var(--danger);
+}
+button.danger:not(:disabled):hover {
+  background: color-mix(in srgb, var(--danger-fill), var(--danger) 14%);
+}
+/* Solid red only where the press moves the money. */
+button.danger.lg:not(:disabled) {
   background: var(--danger-solid);
   color: #fff8f6;
 }
-button.danger:not(:disabled):hover {
+button.danger.lg:not(:disabled):hover {
   background: #ac3831;
 }
 button.ghost,
@@ -424,7 +433,8 @@ button.icon {
   font-size: 17px;
 }
 .lg {
-  min-height: 48px;
+  min-height: 46px;
+  font-size: 15px;
 }
 .sm {
   min-height: 36px;
@@ -513,9 +523,9 @@ hr {
 .sheet-panel {
   min-width: 0;
   border-radius: var(--panel);
-  background: linear-gradient(155deg, var(--raised), var(--surface) 52%);
+  background: var(--surface);
   box-shadow:
-    inset 0 1px 0 var(--glint),
+    inset 0 0 0 1px var(--hair),
     var(--shadow);
 }
 .card {
@@ -647,7 +657,7 @@ html[lang="ko"] .hero h1 {
   overflow: hidden;
   padding: 1px;
   border-radius: var(--panel);
-  background: linear-gradient(155deg, #5c6060, #292d2f 45%, #525554);
+  background: #33383b;
   box-shadow:
     0 28px 56px -36px #000c,
     0 2px 6px #0005;
@@ -655,7 +665,7 @@ html[lang="ko"] .hero h1 {
 }
 .door-head,
 .door-panel {
-  background: linear-gradient(165deg, #2b2e30, #1b1e20 77%);
+  background: #1b1e21;
 }
 .door-head {
   display: flex;
@@ -818,16 +828,15 @@ html[lang="ko"] .hero h1 {
 }
 .door button {
   min-height: 44px;
-  border-color: var(--frame-edge);
-  background: linear-gradient(180deg, #313638, #24282b);
+  border-color: var(--hair);
+  background: var(--wash);
   color: var(--frame-ink);
 }
 .door button:focus-visible {
   outline-color: var(--frame-gold);
 }
 .door button:not(:disabled):hover {
-  border-color: var(--frame-gold);
-  background: #383b39;
+  background: var(--wash-hot);
 }
 .door button[data-key] {
   justify-content: start;
@@ -849,11 +858,10 @@ html[lang="ko"] .hero h1 {
   height: 28px;
   flex: none;
   place-items: center;
-  border-radius: 4px;
-  background: #161a1c;
+  border-radius: 7px;
+  background: #121517;
   color: var(--frame-muted, var(--muted));
   font-size: 15px;
-  box-shadow: inset 0 1px 3px #0007;
 }
 .door [data-key] .engaged,
 .door [aria-pressed="true"] .disengaged {
@@ -863,33 +871,30 @@ html[lang="ko"] .hero h1 {
   display: block;
 }
 .door button[data-key][aria-pressed="true"] {
-  border-color: #92bbaa;
-  background: #293831;
+  border-color: rgb(159 229 190 / 0.38);
+  background: rgb(159 229 190 / 0.1);
 }
 .door button[data-key][aria-pressed="true"] i {
   background: #1c2b24;
   color: var(--frame-ok);
-  box-shadow: 0 0 10px #9fe5be2b;
 }
 .door:is(.forged, .alarm) button[data-key="ec"][aria-pressed="true"] {
-  border-color: #cb8074;
-  background: #392825;
+  border-color: rgb(255 176 168 / 0.4);
+  background: rgb(255 176 168 / 0.1);
 }
 .door:is(.forged, .alarm) button[data-key="ec"][aria-pressed="true"] i {
   color: var(--frame-danger);
   background: #2e1a17;
-  box-shadow: 0 0 10px #f09c9222;
 }
 .door button.door-attack {
   min-height: 42px;
-  border-color: #865954;
-  background: #322321;
+  border-color: transparent;
+  background: rgb(255 176 168 / 0.09);
   color: var(--frame-danger);
   font-size: 13px;
 }
 .door button.door-attack:not(:disabled):hover {
-  border-color: var(--frame-danger);
-  background: #482d29;
+  background: rgb(255 176 168 / 0.16);
 }
 
 @keyframes door-dust {
@@ -1177,8 +1182,7 @@ html[lang="ko"] .hero h1 {
   gap: 9px;
   margin-top: 14px;
   padding: 17px clamp(15px, 2.5vw, 28px);
-  border-inline-start: 2px solid var(--warn);
-  border-radius: 0 var(--control) var(--control) 0;
+  border-radius: var(--panel);
   background: var(--warn-fill);
 }
 .story-limits h3,
@@ -1211,8 +1215,8 @@ html[lang="ko"] .hero h1 {
   align-content: start;
   justify-items: start;
   gap: 11px;
-  padding-top: 19px;
-  border-top: 1px solid var(--edge);
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
 }
 .features b {
   margin-top: 3px;
@@ -1725,8 +1729,7 @@ html[lang="ko"] .hero h1 {
   align-items: center;
   gap: 9px 12px;
   padding: 12px 15px;
-  border-inline-start: 2px solid var(--warn);
-  border-radius: 0 var(--control) var(--control) 0;
+  border-radius: var(--panel);
   background: var(--warn-fill);
 }
 .warn > .ic {
@@ -1745,15 +1748,15 @@ html[lang="ko"] .hero h1 {
   isolation: isolate;
   display: grid;
   justify-items: start;
-  gap: 13px;
+  gap: 10px;
   overflow: hidden;
-  padding: clamp(18px, 3.5vw, 40px);
+  padding: clamp(20px, 3.2vw, 36px);
   border-radius: var(--panel);
   background:
     radial-gradient(ellipse at 78% -22%, var(--raised) 0, transparent 68%),
     linear-gradient(135deg, var(--surface), var(--recess));
   box-shadow:
-    inset 0 1px 0 var(--glint),
+    inset 0 0 0 1px var(--hair),
     var(--shadow);
 }
 /* Artwork on the right, faded into the card on its other sides. */
@@ -1791,9 +1794,6 @@ html[lang="ko"] .hero h1 {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 9px;
-  border-radius: 5px;
-  background: var(--accent-fill);
   color: var(--accent);
   font-size: 13px;
   font-weight: 600;
@@ -1802,20 +1802,24 @@ html[lang="ko"] .hero h1 {
   width: auto;
   max-width: 100%;
   margin-left: auto;
-  min-height: 38px;
+  min-height: 36px;
+  border-color: var(--hair);
+  background-color: rgb(16 18 20 / 0.72);
   font: 12px var(--mono);
 }
 button.ghost-icon {
+  width: 36px;
+  min-height: 36px;
   margin-left: auto;
-  background: var(--recess);
-  border-color: var(--edge);
+  border-color: var(--hair);
+  background: rgb(16 18 20 / 0.72);
   color: var(--ink);
 }
 .switch + .ghost-icon {
   margin-left: 0;
 }
 .balance-label {
-  margin-top: 9px;
+  margin-top: 22px;
   color: var(--muted);
   font-size: 14px;
   font-weight: 500;
@@ -1828,21 +1832,21 @@ button.ghost-icon {
 }
 .balance-big b {
   min-width: 0;
-  font-size: clamp(47px, 7.4vw, 79px);
-  line-height: 0.93;
-  letter-spacing: -0.065em;
+  font-size: clamp(44px, 6.4vw, 68px);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.05em;
   overflow-wrap: anywhere;
 }
 .balance-big small {
   color: var(--muted);
-  font-size: 19px;
+  font-size: 17px;
   font-weight: 500;
 }
 .addr {
-  min-height: 35px;
-  padding: 4px 9px;
-  border-color: var(--edge);
-  background: var(--recess);
+  min-height: 32px;
+  padding: 4px 10px;
+  border-color: transparent;
   font: 12px/1.25 var(--mono);
 }
 .addr-row {
@@ -1854,48 +1858,36 @@ button.ghost-icon {
   font-size: 13px;
 }
 .addr.small {
-  min-height: 31px;
+  min-height: 30px;
 }
 .addr .ic {
   color: var(--muted);
 }
 .quick {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  width: 100%;
-  margin-top: 12px;
+  margin-top: 20px;
 }
 .qa {
-  min-height: 70px;
-  padding: 8px;
-  border-color: var(--edge);
-  background: var(--surface);
-  font-size: 14px;
+  min-height: 42px;
+  padding: 8px 18px 8px 14px;
+  backdrop-filter: blur(10px);
 }
-.qa span {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  flex: none;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--accent-fill);
+.qa .ic {
   color: var(--accent);
   font-size: 17px;
 }
 .qa-send {
-  border-color: #ad7832;
+  border-color: transparent;
   background: var(--gold);
   color: var(--coal);
 }
 .qa-send:not(:disabled):hover {
-  border-color: #ad7832;
   background: var(--gold-hot);
 }
-.qa-send span {
-  background: #dcb354;
-  color: var(--coal);
+.qa-send .ic {
+  color: inherit;
 }
 .dash-grid {
   display: grid;
@@ -1904,6 +1896,11 @@ button.ghost-icon {
 }
 .dash-grid .card {
   gap: 10px;
+}
+.dash-grid h2,
+.activity h2 {
+  font-size: 17px;
+  letter-spacing: -0.015em;
 }
 .dash-grid p {
   font-size: 14px;
@@ -1925,7 +1922,8 @@ a.mini {
   text-decoration: none;
 }
 .fee-value {
-  font-size: 28px;
+  font-size: 27px;
+  font-weight: 500;
   letter-spacing: -0.03em;
 }
 .fee-value small {
@@ -2040,12 +2038,8 @@ a.mini {
 .empty {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 8px;
-  min-height: 72px;
-  padding: 12px;
-  border-radius: var(--control);
-  background: var(--recess);
+  min-height: 40px;
   color: var(--muted);
   font-size: 14px;
 }
@@ -2622,15 +2616,20 @@ button[data-loading]::after,
     padding-inline: 7px;
     font-size: 10px;
   }
+  .quick {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    width: 100%;
+  }
   .qa {
-    flex-direction: column;
-    min-height: 72px;
-    gap: 3px;
-    font-size: 13px;
+    min-height: 44px;
+    gap: 5px;
+    padding: 8px 6px;
+    white-space: nowrap;
   }
   .balance-art {
     width: 64%;
-    bottom: 92px;
+    bottom: 60px;
     opacity: 0.6;
   }
   .feed-item {
