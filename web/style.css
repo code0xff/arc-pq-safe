@@ -138,6 +138,11 @@ svg {
   text-decoration: none;
 }
 
+.brand em {
+  color: var(--accent);
+  font-style: normal;
+}
+
 .brand svg {
   width: 22px;
   height: 22px;
@@ -3198,6 +3203,7 @@ button.danger {
 
   .hero-visual {
     min-height: 280px;
+    overflow-x: clip; /* the rotating orbit is wider than the screen */
   }
 
   .steps {

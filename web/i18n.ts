@@ -11,9 +11,12 @@ const KO: Record<string, string> = {
   Advanced: "고급",
   "<i></i>Arc Testnet": "<i></i>Arc 테스트넷",
   "Arc Testnet · Experimental": "Arc 테스트넷 · 실험 버전",
-  "Experience a post-quantum wallet yourself": "양자내성 지갑, 직접 써보세요",
-  "Your USDC sits in a smart account: a contract on Arc that pays out only when a classic ECDSA signature and a post-quantum SLH-DSA signature are both valid. If ECDSA is broken one day, that key alone cannot move the account's funds.":
-    "USDC를 스마트 계정에 보관합니다. 기존 ECDSA 서명과 양자내성 SLH-DSA 서명이 모두 맞아야만 돈을 내보내는 Arc의 컨트랙트입니다. 언젠가 ECDSA가 깨지더라도 그 키만으로는 계정의 돈을 옮길 수 없습니다.",
+  "When Q-Day comes, be in the bunker": "Q-Day가 오면, 벙커로",
+  "Arc + Quantum = ArQ": "Arc + Quantum(양자) = ArQ",
+  "An independent experiment, not affiliated with Circle or Arc.":
+    "Circle 및 Arc와 관계없는 독립 실험 프로젝트입니다.",
+  "Q-Day is the day a quantum computer breaks today's signatures. Here your USDC sits in a smart account, a contract on Arc that pays out only when a classic ECDSA signature and a post-quantum SLH-DSA signature are both valid. Try it with test USDC.":
+    "Q-Day는 양자컴퓨터가 지금의 서명을 깨는 날입니다. 여기서는 기존 ECDSA 서명과 양자내성 SLH-DSA 서명이 모두 맞아야만 돈을 내보내는 Arc의 컨트랙트, 스마트 계정에 USDC를 보관합니다. 테스트 USDC로 직접 써보세요.",
   "Open wallet": "지갑 열기",
   "How it works": "작동 방식",
   Balance: "잔고",

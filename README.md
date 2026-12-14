@@ -1,8 +1,12 @@
-# Arc PQ Safe
+# ArQ Bunker
 
-Arc PQ Safe lets anyone see how a post-quantum wallet works and try one: https://code0xff.github.io/arc-pq-safe/
+> When Q-Day comes, be in the bunker.
 
-Your USDC sits in a smart account, a contract on Arc Testnet (5042002) that pays out only when an ECDSA signature and a post-quantum SLH-DSA signature are both valid. You hold both keys in your browser. This is an experiment for test USDC only.
+Q-Day is the day a quantum computer breaks today's signatures. ArQ Bunker (Arc + Quantum) lets anyone see how a post-quantum wallet works and try one: https://code0xff.github.io/arc-pq-safe/
+
+Your USDC sits in a smart account, a contract on Arc Testnet (5042002) that pays out only when an ECDSA signature and a post-quantum SLH-DSA signature are both valid. You hold both keys in your browser. This is an independent experiment for test USDC only. It is not affiliated with Circle or Arc.
+
+The repository, the signing domain (ArcPQSafe) and the local database keep the original project name, so existing accounts and backups still work.
 
 ## What makes it post-quantum
 
