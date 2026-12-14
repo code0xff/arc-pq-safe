@@ -1,8 +1,32 @@
 # Arc PQ Safe
 
-Self-custodial hybrid-signature Vault and Wallet for native USDC on Arc Testnet (5042002). The gas payer submits a conventional EVM transaction. The account verifies both an EIP-712 ECDSA signature and a pure SLH-DSA-SHA2-128s signature over the same digest. Either signature alone fails.
+Arc PQ Safe lets anyone see how a post-quantum wallet works and try one: https://code0xff.github.io/arc-pq-safe/
+
+Your USDC sits in a smart account, a contract on Arc Testnet (5042002) that pays out only when an ECDSA signature and a post-quantum SLH-DSA signature are both valid. You hold both keys in your browser. This is an experiment for test USDC only.
+
+## What makes it post-quantum
+
+![An attacker with a forged ECDSA signature empties an ordinary address. A smart account also asks for an SLH-DSA signature, so the payment is blocked.](docs/smart-account.svg)
+
+The address itself is not post-quantum. It is a normal 20-byte contract address. The difference is who is allowed to move the money.
+
+| | Ordinary address | Smart account |
+| --- | --- | --- |
+| What the address is | The hash of an ECDSA public key | The location of a deployed contract |
+| What moves the money | One ECDSA signature | ECDSA and SLH-DSA signatures, both checked by the contract |
+| If ECDSA is broken | The money can be stolen | The ECDSA key alone moves nothing |
+
+Some parts stay outside this protection:
+
+- Network fees are paid from an ordinary ECDSA address, called the fee address in the app. Its balance can be stolen if ECDSA is broken, so keep little there.
+- An account contract cannot protect Arc itself, for example how the chain agrees on blocks.
+- Both keys are in one backup under one password. Someone who has the backup and the password has both.
+
+The home page of the app plays this comparison step by step, in English and Korean.
 
 ## Wallet or Vault
+
+Both are smart accounts with the same two-signature check. They differ in when the money leaves.
 
 A Wallet pays out as soon as both signatures check out. Use it for everyday amounts.
 
@@ -30,14 +54,16 @@ npm exec vite preview
 Open the localhost URL printed by Vite. The production bundle is in dist/. Use HTTPS or localhost for WebCrypto. No browser extension is needed.
 
 1. Under Wallet, choose a password of at least 12 characters. The app generates an SLH-DSA key and an ECDSA key in a Web Worker, encrypts both with the password and stores the backup in IndexedDB.
-2. The ECDSA key's address also pays network fees. Send it test USDC from https://faucet.circle.com/ (Arc Testnet). The wizard polls the balance and continues once funds arrive.
-3. Choose Wallet for immediate transfers or Vault for a fixed delay of one hour or 24 hours and an optional recovery address. Deployment checks the PQ key through the live precompile, then reads back the runtime, owner, PQ key, delay and recovery address and stores an account-bound backup.
+2. The ECDSA key's address is the fee address. It is an ordinary address that pays network fees. Send it test USDC from https://faucet.circle.com/ (Arc Testnet). The wizard polls the balance and continues once funds arrive.
+3. Create the smart account. Choose Wallet for immediate transfers or Vault for a fixed delay of one hour or 24 hours and an optional recovery address. Deployment checks the PQ key through the live precompile, then reads back the runtime, owner, PQ key, delay and recovery address and stores an account-bound backup.
 4. Download the backup file. It and the password restore the wallet in any browser. Accounts that were never downloaded show a warning on the dashboard.
-5. On the dashboard, Add funds moves USDC from the fee balance into the account, Receive shows the account address and Send signs the payment with both keys, simulates it and submits it. A Vault payment is queued: the pending list counts down the delay and offers Send now or Cancel. The Emergency exit card moves the whole balance to the recovery address and shows any pending change to it. Activity is read from account events and incoming system transfers and kept in local storage.
+5. On the dashboard, Add funds moves USDC from the fee balance into the account, Receive shows the smart account address and Send signs the payment with both keys, simulates it and submits it. A Vault payment is queued: the pending list counts down the delay and offers Send now or Cancel. The Emergency exit card moves the whole balance to the recovery address and shows any pending change to it. Activity is read from account events and incoming system transfers and kept in local storage.
 
 Advanced holds the saved backup list, file restore, offline signing (export a signed payment and submit it from another browser), lookup of any Vault request by ID and a precompile verification check.
 
 ## Runtime architecture
+
+Each payment is an EIP-712 message signed with both keys. The fee address submits it in a conventional EVM transaction, and the smart account verifies the ECDSA signature and a pure SLH-DSA-SHA2-128s signature over the same digest.
 
 The service is a static Vite app. There is no application server or database. Browser code connects directly to Arc Testnet RPC through ethers and keeps encrypted backups in IndexedDB. The Web Worker holds both decrypted keys and signs PQ digests, EIP-712 intents and transactions; web/signer.ts wraps it as an ethers signer. Solidity contracts execute account policy and call the Arc precompile. Node.js runs build, test, and deployment scripts only.
 
@@ -46,6 +72,7 @@ The service is a static Vite app. There is no application server or database. Br
 - contracts/Accounts.sol contains immutable Wallet and Vault contracts, their shared authorization core, the account factory and the ERC-7913 verifier. The Wallet can transfer only native USDC. The Vault binds the recipient, amount and expiry when queueing a withdrawal, and holds the recovery address.
 - web/sdk.ts defines the ArcPQSafe version 1 domain and the Transfer, QueueWithdrawal, CancelWithdrawal, ChangeRecovery and Evacuate typed data. Nonces and amounts cross file boundaries as decimal strings.
 - web/worker.ts generates both keys, authenticates backup metadata, signs, and locks after five minutes without signer activity. web/store.ts persists only encrypted backups and public index data.
+- web/story.ts is the animated comparison on the home page. docs/smart-account.svg is the version shown above.
 - scripts/compile.ts generates ABI, creation bytecode and runtime comparison templates. The frontend rejects unrecognized account bytecode. web/legacy.json lists the runtime hashes of accounts created before the recovery address existed, so they still open; old Vaults have no emergency exit and need to be replaced to get one. Direct constructor deployments work without a pre-existing factory. Set VITE_FACTORY_ADDRESS before building to create accounts through a deployed factory.
 - contracts/Simulation.sol is a constructor-only test harness. It deploys a fresh account within a single eth_call and checks both balance deltas and the final nonce. The Vault case runs an evacuation, the only Vault payout possible within one block. It is excluded from the web build.
 

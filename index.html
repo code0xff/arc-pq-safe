@@ -67,18 +67,19 @@
           <div class="hero-copy">
             <p class="eyebrow reveal" data-t>Arc Testnet · Experimental</p>
             <h1 class="reveal" data-t>
-              A USDC wallet built for the quantum era
+              Experience a post-quantum wallet yourself
             </h1>
             <p class="lead reveal" data-t>
-              Every payment needs two signatures: a classic ECDSA key and a
-              post-quantum SLH-DSA key. Both are created and encrypted in your
-              browser. Even if ECDSA is broken one day, your funds stay put.
+              Your USDC sits in a smart account: a contract on Arc that pays out
+              only when a classic ECDSA signature and a post-quantum SLH-DSA
+              signature are both valid. If ECDSA is broken one day, that key
+              alone cannot move the account's funds.
             </p>
             <div class="actions reveal">
               <a class="button primary lg" href="#/wallet" data-t
                 >Open wallet</a
               >
-              <a class="button lg" href="#how" data-t>How it works</a>
+              <a class="button lg" href="#understand" data-t>How it works</a>
             </div>
           </div>
           <div class="hero-visual reveal" aria-hidden="true">
@@ -100,6 +101,32 @@
           </div>
         </div>
 
+        <div class="guide-head" id="understand">
+          <h2 data-t>What makes it post-quantum?</h2>
+          <p data-t>
+            Not the address itself. What changes is who is allowed to move the
+            money.
+          </p>
+        </div>
+        <div id="story" class="story"></div>
+        <div class="story-limits">
+          <h3 data-t>What this does not protect</h3>
+          <ul>
+            <li data-t>
+              Your fee address is an ordinary ECDSA address, so keep only a
+              little USDC there.
+            </li>
+            <li data-t>
+              The chain itself, such as how Arc agrees on blocks, is outside
+              what an account contract can protect.
+            </li>
+            <li data-t>
+              If someone gets your backup file and password, they have both
+              keys.
+            </li>
+          </ul>
+        </div>
+
         <ul class="features">
           <li class="reveal">
             <span class="feature-icon"
@@ -116,9 +143,9 @@
             <span class="feature-icon"><svg data-lucide="clock"></svg></span>
             <b data-t>Wallet or Vault</b>
             <span data-t
-              >A Wallet pays out immediately. A Vault holds each withdrawal for
-              a delay, so you can cancel it or move everything to your recovery
-              address.</span
+              >Two kinds of smart account. A Wallet pays out immediately. A
+              Vault holds each withdrawal for a delay, so you can cancel it or
+              move everything to your recovery address.</span
             >
           </li>
           <li class="reveal">
@@ -148,15 +175,16 @@
           <li class="reveal">
             <h3 data-t>Add test USDC for fees</h3>
             <p data-t>
-              Arc charges fees in USDC. Copy your fee address and get free test
-              USDC from the Circle faucet. The wallet notices it arrive.
+              Arc charges fees in USDC. They are paid from your fee address, an
+              ordinary ECDSA address. Get free test USDC for it from the Circle
+              faucet.
             </p>
           </li>
           <li class="reveal">
             <h3 data-t>Choose Wallet or Vault</h3>
             <p data-t>
               Pick instant payments or a safety delay. The wallet deploys your
-              account on Arc and checks it.
+              smart account on Arc and checks it.
             </p>
           </li>
           <li class="reveal">

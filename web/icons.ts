@@ -17,6 +17,11 @@ import arrowDownLeft from "lucide-static/icons/arrow-down-left.svg?raw";
 import externalLink from "lucide-static/icons/external-link.svg?raw";
 import upload from "lucide-static/icons/upload.svg?raw";
 import loaderCircle from "lucide-static/icons/loader-circle.svg?raw";
+import userRound from "lucide-static/icons/user-round.svg?raw";
+import fileCode from "lucide-static/icons/file-code.svg?raw";
+import atom from "lucide-static/icons/atom.svg?raw";
+import play from "lucide-static/icons/play.svg?raw";
+import pause from "lucide-static/icons/pause.svg?raw";
 import history from "lucide-static/icons/history.svg?raw";
 
 const body = (svg: string) => svg.match(/<svg[^>]*>([\s\S]*)<\/svg>/)[1].trim();
@@ -41,6 +46,11 @@ const ICON = {
   upload: body(upload),
   loader: body(loaderCircle),
   history: body(history),
+  user: body(userRound),
+  code: body(fileCode),
+  atom: body(atom),
+  play: body(play),
+  pause: body(pause),
 };
 export type IconName = keyof typeof ICON;
 export const icon = (name: IconName, cls = "") =>

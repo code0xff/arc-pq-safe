@@ -1,4 +1,5 @@
 import { icon, type IconName } from "./icons.ts";
+import { renderStory } from "./story.ts";
 import type {
   SignedBundle,
   Backup,
@@ -640,8 +641,8 @@ const views: Record<View, () => Promise<string> | string> = {
   kind: () =>
     panel(
       "shield",
-      `<h1>${state.newAccount ? L("New account", "새 계정") : L("Choose your account", "계정 종류 고르기")}</h1>
-      <p class="sub">${L("You can open more accounts later.", "나중에 계정을 더 만들 수 있습니다.")}</p>
+      `<h1>${state.newAccount ? L("New smart account", "새 스마트 계정") : L("Choose your smart account", "스마트 계정 고르기")}</h1>
+      <p class="sub">${L("A contract on Arc that checks both of your signatures before it pays. You can open more later.", "두 서명을 모두 확인한 뒤에만 돈을 내보내는 Arc의 컨트랙트입니다. 나중에 더 만들 수 있습니다.")}</p>
       <div class="choices" role="radiogroup">
         <button type="button" class="choice" role="radio" aria-checked="${state.kind === "Wallet"}" data-action="kind" data-kind="Wallet">
           <span class="choice-icon">${icon("bolt")}</span>
@@ -665,22 +666,22 @@ const views: Record<View, () => Promise<string> | string> = {
       </div>
       <label><span>${L("Recovery address (optional)", "복구 주소 (선택)")}</span><input id="recoveryInput" class="mono" placeholder="0x…" autocomplete="off" value="${esc(state.recoveryInput)}"></label>
       <p class="hint">${L(
-        "In an emergency, the whole balance can go to this address without waiting. Use an address whose keys you keep somewhere else. You can set it later, but that takes the delay above.",
-        "비상시 전액을 대기 없이 이 주소로 옮길 수 있습니다. 키를 다른 곳에 보관하는 주소를 쓰세요. 나중에 설정할 수도 있지만 위의 대기 시간이 걸립니다.",
+        "In an emergency, the whole balance can go to this address without waiting. Use an address whose keys you keep somewhere else. An ordinary ECDSA address has no post-quantum protection. You can set it later, but that takes the delay above.",
+        "비상시 전액을 대기 없이 이 주소로 옮길 수 있습니다. 키를 다른 곳에 보관하는 주소를 쓰세요. 일반 ECDSA 주소는 양자내성 보호가 없습니다. 나중에 설정할 수도 있지만 위의 대기 시간이 걸립니다.",
       )}</p>
       </div>
-      <button class="primary lg block" id="deploy" data-action="deploy">${L("Create account", "계정 만들기")}</button>
+      <button class="primary lg block" id="deploy" data-action="deploy">${L("Create smart account", "스마트 계정 만들기")}</button>
       ${state.newAccount ? `<button class="link" data-action="cancelNew">${L("Cancel", "취소")}</button>` : ""}`,
     ),
   creating: () => {
     const stages = [
       L("Checking your post-quantum key on Arc", "Arc에서 양자내성 키 확인"),
-      L("Deploying your account", "계정 배포"),
+      L("Deploying your account contract", "계정 컨트랙트 배포"),
       L("Verifying the new account", "새 계정 검증"),
     ];
     return panel(
       "loader",
-      `<h1>${L("Creating your account", "계정을 만드는 중")}</h1>
+      `<h1>${L("Creating your smart account", "스마트 계정을 만드는 중")}</h1>
       <p class="sub">${L("This takes a few seconds.", "몇 초 정도 걸립니다.")}</p>
       <ol class="progress-list">${stages
         .map(
@@ -711,7 +712,7 @@ const views: Record<View, () => Promise<string> | string> = {
       "check",
       `<div class="confetti" aria-hidden="true">${"<i></i>".repeat(18)}</div>
       <h1>${L("Your wallet is ready", "지갑이 준비됐습니다")}</h1>
-      <p class="sub">${L("Add USDC to your account and start paying with two signatures.", "계정에 USDC를 넣고 서명 두 개로 결제를 시작하세요.")}</p>
+      <p class="sub">${L("Add USDC to your smart account and try a payment that needs two signatures.", "스마트 계정에 USDC를 넣고 서명 두 개가 필요한 결제를 해보세요.")}</p>
       <button class="primary lg block" data-action="toDashboard">${L("Go to wallet", "지갑으로 가기")}</button>`,
       "success",
     ),
@@ -748,9 +749,9 @@ async function dashboard() {
       <div class="balance-top">
         <span class="badge">${a?.isVault ? icon("clock") : icon("bolt")}${kindLabel}</span>
         ${switcher}
-        <button class="icon ghost-icon" data-action="newAccount" title="${L("New account", "새 계정")}" aria-label="${L("New account", "새 계정")}">${icon("plus")}</button>
+        <button class="icon ghost-icon" data-action="newAccount" title="${L("New smart account", "새 스마트 계정")}" aria-label="${L("New smart account", "새 스마트 계정")}">${icon("plus")}</button>
       </div>
-      <span class="balance-label">${L("Account balance", "계정 잔고")}</span>
+      <span class="balance-label">${L("Smart account balance", "스마트 계정 잔고")}</span>
       <div class="balance-big"><b id="balanceValue" data-value="${a ? formatEther(a.balance) : "0"}" data-final="${a ? usdc(a.balance) : "—"}">${a ? usdc(a.balance) : "—"}</b><small>USDC</small></div>
       <button class="addr" data-copy="${b.account}">${short(b.account)} ${icon("copy")}${icon("check", "done")}</button>
       <div class="quick">
@@ -763,7 +764,7 @@ async function dashboard() {
       <div class="card fee">
         <div class="row"><h2>${L("Fee balance", "수수료 잔고")}</h2><a class="mini" href="${FAUCET}" target="_blank" rel="noreferrer">${L("Get test USDC", "테스트 USDC 받기")} ${icon("ext")}</a></div>
         <b class="fee-value" id="gasValue">${state.gas != null ? usdc(state.gas, 4) : "—"} <small>USDC</small></b>
-        <p>${L("Pays network fees for your payments. Fee address:", "결제 수수료를 냅니다. 수수료 주소:")}</p>
+        <p>${L("Pays network fees. This is an ordinary ECDSA address without post-quantum protection, so keep only a little here.", "네트워크 수수료를 냅니다. 양자내성 보호가 없는 일반 ECDSA 주소이니 조금만 넣어 두세요.")}</p>
         <button class="addr small" data-copy="${state.me.address}">${short(state.me.address)} ${icon("copy")}${icon("check", "done")}</button>
       </div>
       <div class="card" id="requestsCard" ${a?.isVault ? "" : "hidden"}>
@@ -774,7 +775,7 @@ async function dashboard() {
       <div class="card security">
         <h2>${L("Security", "보안")}</h2>
         <ul class="sec-list">
-          <li>${icon("shield")}<span>${L("ECDSA + SLH-DSA signatures", "ECDSA + SLH-DSA 이중 서명")}</span></li>
+          <li>${icon("shield")}<span>${L("Smart account: pays only with both ECDSA and SLH-DSA signatures", "스마트 계정: ECDSA와 SLH-DSA 서명이 모두 있어야 출금")}</span></li>
           <li>${icon("lock")}<span>${L("Locks after 5 minutes idle", "5분 동안 쓰지 않으면 잠김")}</span></li>
         </ul>
         <div class="actions">
@@ -1536,14 +1537,14 @@ const appActions: Record<
   receiveSheet: () =>
     openSheet(
       L("Receive USDC", "USDC 받기"),
-      `<p class="sub">${L("Send native USDC on Arc Testnet to this account address.", "Arc 테스트넷의 네이티브 USDC를 이 계정 주소로 보내세요.")}</p>
+      `<p class="sub">${L("Send native USDC on Arc Testnet to this smart account address.", "Arc 테스트넷의 네이티브 USDC를 이 스마트 계정 주소로 보내세요.")}</p>
       <div class="address-box big"><span class="mono">${state.info.addr}</span><button class="icon copy" data-copy="${state.info.addr}" aria-label="${L("Copy", "복사")}">${icon("copy")}${icon("check", "done")}</button></div>
       <p class="note">${icon("coin")}${L("Only send USDC on Arc Testnet. Other networks will not arrive.", "Arc 테스트넷의 USDC만 보내세요. 다른 네트워크에서 보내면 도착하지 않습니다.")}</p>`,
     ),
   topupSheet: () =>
     openSheet(
       L("Add funds", "충전"),
-      `<p class="sub">${L("Move USDC from your fee balance into the account.", "수수료 잔고의 USDC를 계정으로 옮깁니다.")}</p>
+      `<p class="sub">${L("Move USDC from your fee balance into the smart account, where both signatures protect it.", "수수료 잔고의 USDC를 두 서명으로 보호되는 스마트 계정으로 옮깁니다.")}</p>
       <form class="form" data-submit="topup">
         <label><span>${L("Amount", "금액")}</span><div class="amount"><input id="topupAmount" class="mono" inputmode="decimal" placeholder="0.00" required><span>USDC</span></div></label>
         <p class="hint">${L("Fee balance", "수수료 잔고")}: ${usdc(state.gas ?? 0n, 6)} USDC · ${L("keep a little for fees", "수수료로 조금 남겨 두세요")}</p>
@@ -1938,6 +1939,7 @@ function revealHome() {
 
 function setLang(next: Lang) {
   applyLang(next);
+  renderStory();
   localStorage.lang = next;
   $("langCode").textContent = next.toUpperCase();
   document
@@ -2000,6 +2002,7 @@ nav.insertAdjacentHTML(
   '<i class="nav-ink" aria-hidden="true"></i>',
 );
 applyLang(initialLang());
+renderStory();
 $("langCode").textContent = getLang().toUpperCase();
 document
   .querySelectorAll("[data-set-lang]")
