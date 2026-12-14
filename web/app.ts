@@ -779,9 +779,9 @@ async function dashboard() {
       <span class="balance-label">${L("Smart account balance", "스마트 계정 잔고")}</span>
       <div class="balance-big"><b id="balanceValue" data-value="${a ? formatEther(a.balance) : "0"}" data-final="${a ? usdc(a.balance) : "—"}">${a ? usdc(a.balance) : "—"}</b><small>USDC</small></div>
       <div class="quick">
-        <button class="qa qa-send" data-action="sendSheet"><span>${icon("send")}</span>${L("Send", "보내기")}</button>
-        <button class="qa" data-action="receiveSheet"><span>${icon("receive")}</span>${L("Receive", "받기")}</button>
-        <button class="qa" data-action="topupSheet"><span>${icon("plus")}</span>${L("Add funds", "충전")}</button>
+        <button class="qa qa-send" data-action="sendSheet">${icon("send")}${L("Send", "보내기")}</button>
+        <button class="qa" data-action="receiveSheet">${icon("receive")}${L("Receive", "받기")}</button>
+        <button class="qa" data-action="topupSheet">${icon("plus")}${L("Add funds", "충전")}</button>
       </div>
     </div>
     <div class="dash-grid">
