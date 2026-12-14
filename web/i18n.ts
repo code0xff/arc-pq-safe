@@ -140,6 +140,23 @@ const MSG: Record<string, string> = {
   "Enter a valid address.": "올바른 주소를 입력하세요.",
   "Enter an amount.": "금액을 입력하세요.",
   "Not enough balance.": "잔고가 부족합니다.",
+  "This is the account you are sending from. Enter a different address.":
+    "지금 돈을 보내는 계정의 주소입니다. 받는 사람의 주소를 입력해 주세요.",
+  "This signature has expired or was already used. Try again.":
+    "서명이 만료되었거나 이미 사용되었습니다. 다시 시도해 주세요.",
+  "The contract did not accept the signatures.":
+    "컨트랙트가 서명을 받아들이지 않았습니다.",
+  "The contract cannot send to this address.":
+    "컨트랙트가 이 주소로는 보낼 수 없습니다.",
+  "The transfer failed. Check the address and the balance.":
+    "송금하지 못했습니다. 주소와 잔고를 확인해 주세요.",
+  "This address cannot be used as the recovery address.":
+    "이 주소는 복구 주소로 사용할 수 없습니다.",
+  "This withdrawal cannot be sent right now.":
+    "지금은 이 출금을 보낼 수 없습니다.",
+  "This withdrawal was already sent or cancelled.":
+    "이미 보냈거나 취소한 출금입니다.",
+  "This change cannot be applied yet.": "아직 이 변경을 적용할 수 없습니다.",
   "Not enough USDC for fees.": "수수료로 쓸 USDC가 부족합니다.",
   "Copied.": "복사했습니다.",
   "Unlocked.": "지갑을 열었습니다.",

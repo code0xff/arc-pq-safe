@@ -778,7 +778,6 @@ async function dashboard() {
       </div>
       <span class="balance-label">${L("Smart account balance", "스마트 계정 잔고")}</span>
       <div class="balance-big"><b id="balanceValue" data-value="${a ? formatEther(a.balance) : "0"}" data-final="${a ? usdc(a.balance) : "—"}">${a ? usdc(a.balance) : "—"}</b><small>USDC</small></div>
-      <button class="addr" data-copy="${b.account}">${short(b.account)} ${icon("copy")}${icon("check", "done")}</button>
       <div class="quick">
         <button class="qa qa-send" data-action="sendSheet"><span>${icon("send")}</span>${L("Send", "보내기")}</button>
         <button class="qa" data-action="receiveSheet"><span>${icon("receive")}</span>${L("Receive", "받기")}</button>
@@ -790,7 +789,7 @@ async function dashboard() {
         <div class="row"><h2>${L("Fee balance", "수수료 잔고")}</h2><a class="mini" href="${FAUCET}" target="_blank" rel="noreferrer">${L("Get test USDC", "테스트 USDC 받기")} ${icon("ext")}</a></div>
         <b class="fee-value" id="gasValue">${state.gas != null ? usdc(state.gas, 4) : "—"} <small>USDC</small></b>
         <p>${L("This balance pays network fees. It is held at an ordinary ECDSA address without post-quantum protection, so it is best to keep only a little here.", "네트워크 수수료를 낼 때 사용하는 잔고입니다. 양자내성 보호가 없는 일반 ECDSA 주소이므로 조금만 넣어 두는 것이 좋습니다.")}</p>
-        <button class="addr small" data-copy="${state.me.address}">${short(state.me.address)} ${icon("copy")}${icon("check", "done")}</button>
+        <div class="addr-row"><span>${L("Fee address", "수수료 주소")}</span><button class="addr small" data-copy="${state.me.address}">${short(state.me.address)} ${icon("copy")}${icon("check", "done")}</button></div>
       </div>
       <div class="card" id="requestsCard" ${a?.isVault ? "" : "hidden"}>
         <h2>${L("Pending withdrawals", "대기 중인 출금")}</h2>
@@ -1218,6 +1217,17 @@ function readAmount(id: string) {
   if (wei <= 0n) throw Error("Enter an amount.");
   return wei;
 }
+/** The contract refuses payments to the zero address or to itself. */
+function readRecipient(text: string, from: string) {
+  if (!isAddress(text.trim())) throw Error("Enter a valid address.");
+  const to = getAddress(text.trim());
+  if (to === ZeroAddress) throw Error("Enter a valid address.");
+  if (to === getAddress(from))
+    throw Error(
+      "This is the account you are sending from. Enter a different address.",
+    );
+  return to;
+}
 /** A recovery address must not depend on the keys it is meant to replace. */
 async function readRecovery(text: string) {
   if (!isAddress(text.trim())) throw Error("Enter a valid address.");
@@ -1499,11 +1509,10 @@ const appActions: Record<
     input("sendAmount").value = formatEther(state.info.balance);
   },
   review: () => {
-    const to = input("sendTo").value.trim();
-    if (!isAddress(to)) throw Error("Enter a valid address.");
+    const to = readRecipient(input("sendTo").value, state.info.addr);
     const amount = readAmount("sendAmount");
     if (amount > state.info.balance) throw Error("Not enough balance.");
-    draft = { to: getAddress(to), amount };
+    draft = { to, amount };
     const vaultNote = state.info.isVault
       ? L(
           `Can be sent after ${delayLabel(state.delay ?? 0n)}`,
@@ -1565,13 +1574,15 @@ const appActions: Record<
       return isVault ? "Withdrawal queued." : "Sent.";
     } catch (e) {
       $("sheetBody").innerHTML = sendForm();
+      input("sendTo").value = draft?.to ?? "";
+      input("sendAmount").value = draft ? formatEther(draft.amount) : "";
       throw e;
     }
   },
   receiveSheet: () =>
     openSheet(
       L("Receive USDC", "USDC 받기"),
-      `<p class="sub">${L("Send native USDC on Arc Testnet to this smart account address.", "Arc 테스트넷의 네이티브 USDC를 이 스마트 계정 주소로 보내세요.")}</p>
+      `<p class="sub">${L("This is the address of your smart account. Give it to whoever is sending you USDC on Arc Testnet.", "내 스마트 계정의 주소입니다. Arc 테스트넷에서 USDC를 보내 줄 사람에게 알려 주세요.")}</p>
       <div class="address-box big"><span class="mono">${state.info.addr}</span><button class="icon copy" data-copy="${state.info.addr}" aria-label="${L("Copy", "복사")}">${icon("copy")}${icon("check", "done")}</button></div>
       <p class="note">${icon("coin")}${L("Only send USDC on Arc Testnet. Other networks will not arrive.", "Arc 테스트넷의 USDC만 보내세요. 다른 네트워크에서 보내면 도착하지 않습니다.")}</p>`,
     ),
@@ -1710,6 +1721,18 @@ const hideBusy = () => {
   if (box.dataset.kind === "busy") box.dataset.show = "false";
 };
 
+/** Contract errors in plain words. */
+const REVERTS: Record<string, string> = {
+  "Stale intent": "This signature has expired or was already used. Try again.",
+  "Invalid authorization": "The contract did not accept the signatures.",
+  "Invalid payment": "The contract cannot send to this address.",
+  "Transfer failed": "The transfer failed. Check the address and the balance.",
+  "Insufficient balance": "Not enough balance.",
+  "Invalid recovery": "This address cannot be used as the recovery address.",
+  "Unavailable request": "This withdrawal cannot be sent right now.",
+  "Unknown request": "This withdrawal was already sent or cancelled.",
+  "Unavailable change": "This change cannot be applied yet.",
+};
 async function runAction(
   name: string,
   el: HTMLElement,
@@ -1729,7 +1752,8 @@ async function runAction(
     if (typeof message === "string" && message) toast(t(message), "ok");
     else hideBusy();
   } catch (e) {
-    const msg = e.shortMessage ?? e.reason ?? e.message ?? String(e);
+    const msg =
+      REVERTS[e.reason] ?? e.shortMessage ?? e.reason ?? e.message ?? String(e);
     toast(t(msg), "error");
     const form = el.closest("form") ?? app.querySelector("form");
     form?.classList.remove("shake");
@@ -1847,13 +1871,12 @@ const advanced: Record<string, () => Promise<string>> = {
     ($("proof").textContent =
       t("Arc verified 7,856-byte signature for digest ") + (await probe())),
   sign: async () => {
-    const to = input("recipient").value.trim();
-    if (!isAddress(to)) throw Error("Enter a valid address.");
+    const to = readRecipient(input("recipient").value, current());
     const a = await account(current());
     const { b } = await buildBundle(
       a.isVault ? "QueueWithdrawal" : "Transfer",
       {
-        recipient: getAddress(to),
+        recipient: to,
         amount: readAmount("amount").toString(),
       },
     );

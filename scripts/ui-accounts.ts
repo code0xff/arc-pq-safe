@@ -98,13 +98,34 @@ try {
     await provider.send("evm_mine", []);
     await page.clock.setSystemTime(Date.now() + offset * 1000);
   };
+  /** The receive sheet is the only place that shows the account address. */
+  async function accountAddress() {
+    await page.locator('[data-action="receiveSheet"]').click();
+    const address = await page
+      .locator("#sheetBody [data-copy]")
+      .getAttribute("data-copy");
+    await page.waitForTimeout(400);
+    await shot("receive");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("#sheet", { state: "hidden" });
+    return address;
+  }
   async function sendFromDashboard(to: string) {
     await page.locator('[data-action="topupSheet"]').click();
     await page.locator("#topupAmount").fill("0.000001");
     await shot("topup");
     await page.locator("#topupBtn").click();
     await page.waitForSelector("#sheet", { state: "hidden" });
+    const own = await accountAddress();
     await page.locator('[data-action="sendSheet"]').click();
+    // Sending to the account itself is refused before anything is signed.
+    await page.locator("#sendTo").fill(own);
+    await page.locator("#sendAmount").fill("0.000001");
+    await page.locator('form[data-submit="review"] button.primary').click();
+    await page
+      .locator("#feedback", { hasText: "the account you are sending from" })
+      .waitFor();
+    await shot("self");
     await page.locator("#sendTo").fill(to);
     await page.locator("#sendAmount").fill("0.000001");
     await page.locator('form[data-submit="review"] button.primary').click();
@@ -158,9 +179,7 @@ try {
       await page.locator('[data-action="toDashboard"]').click();
     }
     await page.waitForSelector("#balanceValue");
-    const address = await page
-      .locator(".balance-card .addr")
-      .getAttribute("data-copy");
+    const address = await accountAddress();
     const initial = await provider.getBalance(accounts[1]);
     await sendFromDashboard(accounts[1]);
     if (kind === "Vault") {

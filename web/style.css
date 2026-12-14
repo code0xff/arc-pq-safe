@@ -1845,6 +1845,14 @@ button.ghost-icon {
   background: var(--recess);
   font: 12px/1.25 var(--mono);
 }
+.addr-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
 .addr.small {
   min-height: 31px;
 }
