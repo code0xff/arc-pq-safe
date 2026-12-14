@@ -87,7 +87,7 @@ try {
     return [...document.querySelectorAll<HTMLElement>("[data-t]")]
       .filter((el) => el.dataset.en && el.innerHTML.trim() === el.dataset.en)
       .map((el) => el.dataset.en)
-      .filter((k) => !/^(Wallet|Vault|Arc PQ Safe)$/.test(k));
+      .filter((k) => !/^(Wallet|Vault|ArQ Bunker)$/.test(k));
   });
   assert.deepEqual(missing, []);
   console.log("Korean translation complete");

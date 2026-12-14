@@ -75,7 +75,7 @@ const scenes = (): Scene[] => [
     ],
   },
   {
-    tab: L("ECDSA is broken", "ECDSA가 깨지면"),
+    tab: L("Q-Day comes", "Q-Day가 오면"),
     lead: L(
       "A future quantum computer works out your ECDSA key from its public key.",
       "미래의 양자컴퓨터가 공개키에서 ECDSA 개인키를 알아냈다고 해봅시다.",

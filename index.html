@@ -7,15 +7,15 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://rpc.testnet.arc.io; worker-src 'self'; object-src 'none'; base-uri 'none'"
     />
-    <title>Arc PQ Safe</title>
+    <title>ArQ Bunker</title>
     <link rel="stylesheet" href="./web/style.css" />
   </head>
   <body>
     <header class="site-header">
       <div class="site-header-row">
-        <a class="brand" href="#/home">
-          <svg data-lucide="shield-check"></svg>
-          <span>Arc PQ Safe</span>
+        <a class="brand" href="#/home"
+          ><svg data-lucide="shield-check"></svg
+          ><span>Ar<em>Q</em> Bunker</span>
         </a>
         <nav aria-label="Workspace">
           <a href="#/home" data-t>Home</a>
@@ -66,14 +66,12 @@
         <div class="hero">
           <div class="hero-copy">
             <p class="eyebrow reveal" data-t>Arc Testnet · Experimental</p>
-            <h1 class="reveal" data-t>
-              Experience a post-quantum wallet yourself
-            </h1>
+            <h1 class="reveal" data-t>When Q-Day comes, be in the bunker</h1>
             <p class="lead reveal" data-t>
-              Your USDC sits in a smart account: a contract on Arc that pays out
-              only when a classic ECDSA signature and a post-quantum SLH-DSA
-              signature are both valid. If ECDSA is broken one day, that key
-              alone cannot move the account's funds.
+              Q-Day is the day a quantum computer breaks today's signatures.
+              Here your USDC sits in a smart account, a contract on Arc that
+              pays out only when a classic ECDSA signature and a post-quantum
+              SLH-DSA signature are both valid. Try it with test USDC.
             </p>
             <div class="actions reveal">
               <a class="button primary lg" href="#/wallet" data-t
@@ -311,9 +309,11 @@
     </div>
     <footer>
       <div>
-        <span>Arc PQ Safe</span>
+        <span>ArQ Bunker</span><span data-t>Arc + Quantum = ArQ</span>
         <span data-t>Arc Testnet · Experimental</span>
-        <span>ECDSA + SLH-DSA</span>
+        <span data-t
+          >An independent experiment, not affiliated with Circle or Arc.</span
+        >
       </div>
     </footer>
     <script type="module" src="./web/app.ts"></script>

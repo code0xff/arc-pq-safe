@@ -1262,8 +1262,8 @@ async function switchAccount(addr: string) {
 }
 function downloadBackup(backup: Backup) {
   const name = backup.binding
-    ? `arc-pq-safe-${backup.binding.kind.toLowerCase()}-${backup.binding.account.slice(2, 8).toLowerCase()}.json`
-    : `arc-pq-safe-key-${backup.address.slice(2, 8).toLowerCase()}.json`;
+    ? `arq-bunker-${backup.binding.kind.toLowerCase()}-${backup.binding.account.slice(2, 8).toLowerCase()}.json`
+    : `arq-bunker-key-${backup.address.slice(2, 8).toLowerCase()}.json`;
   download(name, backup);
 }
 function download(name: string, obj: unknown) {
