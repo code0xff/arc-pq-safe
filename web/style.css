@@ -2831,3 +2831,53 @@ button[data-loading]::after,
     display: none;
   }
 }
+
+/* Wallet picker on the Advanced page (native select popups can't be styled) */
+.field {
+  width: 100%;
+  display: grid;
+  gap: 6px;
+}
+.field > span {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+.picker {
+  display: grid;
+  gap: 6px;
+}
+.picker label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid var(--edge);
+  border-radius: var(--control);
+  background: var(--recess);
+  cursor: pointer;
+}
+.picker label:has(input:checked) {
+  border-color: var(--accent);
+}
+.picker input {
+  width: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+.picker span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.picker small {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
