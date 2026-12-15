@@ -59,14 +59,12 @@ const KO: Record<string, string> = {
   "Before you use it": "사용하기 전에 확인해 주세요",
   "If you clear this site's data in your browser, your keys are deleted too. Without the backup file and password, nobody can recover them, including us. This is still experimental, so please use test USDC only.":
     "브라우저에서 사이트 데이터를 지우면 저장된 키도 함께 지워집니다. 백업 파일과 비밀번호가 없으면 저희를 포함해 누구도 복구할 수 없습니다. 아직 실험 단계이니 테스트 USDC로만 사용해 주세요.",
-  "Signatures and backups":
-    "서명과 백업",
+  "Signatures and backups": "서명과 백업",
   "Test a post-quantum signature made with your own key, and manage your wallet backups.":
     "내 키로 만든 양자내성 서명을 테스트하고, 지갑 백업을 관리합니다.",
   "Your wallet is not open, so some buttons are turned off. You only need a password to create one.":
     "지갑이 열려 있지 않아서 일부 버튼을 사용할 수 없습니다. 지갑이 없다면 비밀번호만 정해서 바로 만들 수 있습니다.",
-  "SLH-DSA signature test":
-    "SLH-DSA 서명 테스트",
+  "SLH-DSA signature test": "SLH-DSA 서명 테스트",
   "Your wallet signs a random message with its SLH-DSA key, and Arc verifies the signature. The same signature is then sent with one character changed, and Arc refuses it.":
     "지갑의 SLH-DSA 키로 임의의 메시지에 서명하고, Arc에서 그 서명을 검증합니다. 이어서 서명의 한 글자를 바꿔 다시 보내면 Arc가 거절합니다.",
   "Sign and check": "서명하고 확인하기",
@@ -119,6 +117,20 @@ const KO: Record<string, string> = {
 
 // Messages thrown or returned by code: whole strings or prefixes ending in a space.
 const MSG: Record<string, string> = {
+  "No browser wallet found":
+    "브라우저 지갑을 찾지 못했습니다. MetaMask 같은 지갑을 설치해 주세요.",
+  "Not enough USDC on that network": "그 네트워크에 USDC가 부족합니다.",
+  "Could not read the transfer fee": "전송 수수료를 확인하지 못했습니다.",
+  "Circle is not answering right now": "Circle 서버가 지금 응답하지 않습니다.",
+  "Arc refused the transfer": "Arc가 전송을 받지 않았습니다.",
+  "Transfer not found": "전송 기록을 찾지 못했습니다.",
+  "Choose a network first": "먼저 네트워크를 골라 주세요.",
+  "Enter an amount": "금액을 입력해 주세요.",
+  "Circle has not confirmed the transfer yet. Try Finish later.":
+    "Circle이 아직 전송을 확인하지 않았습니다. 잠시 뒤 '마저 받기'를 눌러 주세요.",
+  "USDC arrived from the other network.":
+    "다른 네트워크에서 USDC가 도착했습니다.",
+  "user rejected action": "브라우저 지갑에서 취소했습니다.",
   "Incorrect password or damaged backup.":
     "비밀번호가 틀렸거나 백업 파일이 손상되었습니다.",
   "The operation failed for an operation-specific reason":
