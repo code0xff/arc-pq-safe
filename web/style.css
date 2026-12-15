@@ -2881,3 +2881,23 @@ button[data-loading]::after,
   font-size: 12px;
   white-space: nowrap;
 }
+
+/* Transfers from other networks that still need to be received on Arc */
+.bridge-pending {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--edge);
+  border-radius: var(--control);
+  background: var(--recess);
+}
+#bridgeFrom {
+  grid-template-columns: 1fr 1fr;
+}
+@media (max-width: 420px) {
+  #bridgeFrom {
+    grid-template-columns: 1fr;
+  }
+}

@@ -106,6 +106,13 @@ try {
       .getAttribute("data-copy");
     await page.waitForTimeout(400);
     await shot("receive");
+    // The CCTP sheet opens from here; without a browser wallet it says so.
+    await page.locator('[data-action="bridgeSheet"]').click();
+    await page.locator("#bridgeAmount").fill("1");
+    await shot("bridge");
+    await page.locator("#sheetBody form button.primary").click();
+    await page.waitForSelector("[data-kind=error]", { timeout: 10000 });
+    await shot("bridge-no-wallet");
     await page.keyboard.press("Escape");
     await page.waitForSelector("#sheet", { state: "hidden" });
     return address;
