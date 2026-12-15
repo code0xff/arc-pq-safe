@@ -27,7 +27,7 @@ const pqAbi = new Interface([
 const owner = Wallet.createRandom(),
   key = hexlify(randomBytes(32)),
   signature = hexlify(randomBytes(7856));
-let proc, gas, recipient;
+let proc, gas, recipient, rescuer;
 before(async () => {
   proc = spawn(
     process.env.ANVIL || "node_modules/@foundry-rs/anvil-linux-amd64/bin/anvil",
@@ -44,6 +44,8 @@ before(async () => {
   }
   gas = await provider.getSigner(0);
   recipient = await (await provider.getSigner(1)).getAddress();
+  // Holds the separate keys behind a Vault's recovery address.
+  rescuer = await provider.getSigner(2);
 });
 after(() => {
   provider.destroy();
@@ -125,7 +127,7 @@ test("wallet hybrid authorization, domain separation, replay and atomic failures
   assert.equal(await c.nonce(), 1n);
 });
 test("vault permissionless execution, delay, expiry and cancellation", async () => {
-  const c = await deploy("PQVault", owner.address, key, 3600, ZeroAddress);
+  const c = await deploy("PQVault", owner.address, key, 3600, rescuer.address);
   await fund(c);
   async function queue() {
     const p = await intent(c, "QueueWithdrawal", payment());
@@ -175,9 +177,14 @@ test("rollback on recipient refusal, exact single execution and factory policy",
   await assert.rejects(
     factory.create.staticCall(owner.address, key, true, 60, recipient),
   );
+  for (const delay of [3600, 7200, 3 * 86400, 30 * 86400])
+    await factory.create.staticCall(owner.address, key, true, delay, recipient);
   for (const args of [
     [ZeroAddress, key, false, 0, ZeroAddress],
     [owner.address, key, true, 0, recipient], // a Vault always has a delay
+    [owner.address, key, true, 3599, recipient], // 1 hour to 30 days
+    [owner.address, key, true, 30 * 86400 + 1, recipient],
+    [owner.address, key, true, 3600, ZeroAddress], // a Vault needs recovery
     [owner.address, key, true, 3600, owner.address], // recovery needs other keys
     [owner.address, key, false, 0, recipient],
   ])
@@ -187,7 +194,7 @@ test("rollback on recipient refusal, exact single execution and factory policy",
     owner.address,
     key,
     3600,
-    ZeroAddress,
+    rescuer.address,
   );
   await fund(account);
   // A receiver with no payable fallback rejects native payment.
@@ -283,7 +290,7 @@ test("evacuation is immediate, fixed to the recovery address and survives nonce 
   await assert.rejects(c.evacuate.staticCall(...evacuateArgs(e)));
 });
 test("recovery changes wait for the delay and can be cancelled", async () => {
-  const c = await deploy("PQVault", owner.address, key, 3600, ZeroAddress);
+  const c = await deploy("PQVault", owner.address, key, 3600, rescuer.address);
   await fund(c);
   const none = await intent(c, "Evacuate", { recoveryAddress: ZeroAddress });
   await assert.rejects(c.evacuate.staticCall(...evacuateArgs(none)));
@@ -296,7 +303,7 @@ test("recovery changes wait for the delay and can be cancelled", async () => {
     await (await c.changeRecovery(...changeArgs(p))).wait();
   };
   await change(recipient);
-  assert.equal(await c.recoveryAddress(), ZeroAddress);
+  assert.equal(await c.recoveryAddress(), rescuer.address);
   await assert.rejects(c.applyRecovery.staticCall());
   await mineAfter(3600);
   await (await c.applyRecovery()).wait();
@@ -314,4 +321,119 @@ test("recovery changes wait for the delay and can be cancelled", async () => {
   const e = await intent(c, "Evacuate", { recoveryAddress: recipient });
   await (await c.evacuate(...evacuateArgs(e))).wait();
   assert.equal(await provider.getBalance(c.target), 0n);
+});
+
+test("the recovery address can stop pending actions and evacuate, but not pay others", async () => {
+  const c = await deploy("PQVault", owner.address, key, 3600, rescuer.address);
+  await fund(c);
+  const asRescuer = c.connect(rescuer) as typeof c;
+  const thief = Wallet.createRandom().address;
+  // Nobody else can use the recovery functions.
+  for (const fn of ["recoveryEvacuate", "recoveryCancelChange"])
+    await assert.rejects(c[fn].staticCall());
+  const q = await intent(c, "QueueWithdrawal", {
+    recipient: thief,
+    amount: 1000n,
+  });
+  const r = await (await c.queueWithdrawal(q.value, q.ec, signature)).wait();
+  const id = c.interface.parseLog(r.logs.at(-1)).args.requestId;
+  await assert.rejects(c.recoveryCancelWithdrawal.staticCall(id));
+  // Waiting requests are listed on chain, however old they are.
+  const q2 = await intent(c, "QueueWithdrawal", { recipient, amount: 1n });
+  const r2 = await (await c.queueWithdrawal(q2.value, q2.ec, signature)).wait();
+  const id2 = c.interface.parseLog(r2.logs.at(-1)).args.requestId;
+  assert.deepEqual([...(await c.pendingRequests())[0]], [id, id2]);
+  await (await asRescuer.recoveryCancelWithdrawal(id)).wait();
+  const [ids, list] = await c.pendingRequests();
+  assert.deepEqual([...ids], [id2]);
+  assert.equal(list[0].amount, 1n);
+  await (await asRescuer.recoveryCancelWithdrawal(id2)).wait();
+  assert.equal((await c.pendingRequests())[0].length, 0);
+  await mineAfter(3600);
+  await assert.rejects(c.executeWithdrawal.staticCall(id));
+  // A hostile recovery change is stopped by the current recovery address.
+  const p = await intent(c, "ChangeRecovery", { recoveryAddress: thief });
+  await (await c.changeRecovery(...changeArgs(p))).wait();
+  await (await asRescuer.recoveryCancelChange()).wait();
+  assert.equal(await c.pendingRecovery(), ZeroAddress);
+  await assert.rejects(asRescuer.recoveryCancelChange.staticCall());
+  // A hostile trusted address is removed before it becomes usable.
+  const t = await intent(c, "AddTrusted", { trusted: thief });
+  await (await c.addTrusted(...trustedArgs(t))).wait();
+  await (await asRescuer.recoveryRemoveTrusted(thief)).wait();
+  assert.equal(await c.trustedAfter(thief), 0n);
+  const before = await provider.getBalance(rescuer.address);
+  const e = await (await asRescuer.recoveryEvacuate()).wait();
+  assert.equal(
+    await provider.getBalance(rescuer.address),
+    before + 1000n - e.fee,
+  );
+  await assert.rejects(asRescuer.recoveryEvacuate.staticCall());
+});
+const trustedArgs = ({ value, ec }) =>
+  [
+    value.trusted,
+    value.nonce,
+    value.keyEpoch,
+    value.deadline,
+    ec,
+    signature,
+  ] as const;
+test("trusted addresses wait once, then receive without the delay", async () => {
+  const c = await deploy("PQVault", owner.address, key, 3600, rescuer.address);
+  await fund(c);
+  const pay = async () => {
+    const p = await intent(c, "TrustedTransfer", payment());
+    return c.transferTrusted.staticCall(p.value, p.ec, signature);
+  };
+  await assert.rejects(pay()); // not listed
+  for (const bad of [ZeroAddress, await c.getAddress()]) {
+    const t = await intent(c, "AddTrusted", { trusted: bad });
+    await assert.rejects(c.addTrusted.staticCall(...trustedArgs(t)));
+  }
+  const add = async (a) => {
+    const t = await intent(c, "AddTrusted", { trusted: a });
+    await (await c.addTrusted(...trustedArgs(t))).wait();
+  };
+  await add(recipient);
+  const dup = await intent(c, "AddTrusted", { trusted: recipient });
+  await assert.rejects(c.addTrusted.staticCall(...trustedArgs(dup)));
+  await assert.rejects(pay()); // still waiting
+  await mineAfter(3600);
+  const p = await intent(c, "TrustedTransfer", payment());
+  // A Vault withdrawal signature cannot be replayed as a trusted payment.
+  const queued = await intent(c, "QueueWithdrawal", payment());
+  await assert.rejects(
+    c.transferTrusted.staticCall(queued.value, queued.ec, signature),
+  );
+  await provider.send("anvil_setCode", [
+    pqAddress,
+    "0x366000600037366000207f" +
+      keccak256(
+        pqAbi.encodeFunctionData("verifySlhDsaSha2128s", [
+          key,
+          p.hash,
+          signature,
+        ]),
+      ).slice(2) +
+      "1460005260206000f3",
+  ]);
+  const before = await provider.getBalance(recipient);
+  await (await c.transferTrusted(p.value, p.ec, signature)).wait();
+  assert.equal(await provider.getBalance(recipient), before + 10n);
+  // The list is readable and capped.
+  for (let i = 0; i < 9; i++) await add(Wallet.createRandom().address);
+  const [list, times] = await c.trustedList();
+  assert.equal(list.length, 10);
+  assert.equal(times.length, 10);
+  const extra = await intent(c, "AddTrusted", {
+    trusted: Wallet.createRandom().address,
+  });
+  await assert.rejects(c.addTrusted.staticCall(...trustedArgs(extra)));
+  // The owner removes one at once.
+  const rm = await intent(c, "RemoveTrusted", { trusted: recipient });
+  await (await c.removeTrusted(...trustedArgs(rm))).wait();
+  assert.equal(await c.trustedAfter(recipient), 0n);
+  assert.equal((await c.trustedList())[0].length, 9);
+  await assert.rejects(pay());
 });

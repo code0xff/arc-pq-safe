@@ -2,12 +2,11 @@
    USDC is burned on the source chain with the smart account as the
    recipient, Circle signs an attestation, and the fee key submits it on Arc,
    which mints the USDC straight into the account. */
+import { connectChain } from "./injected.ts";
 import {
-  BrowserProvider,
   Contract,
   zeroPadValue,
   ZeroHash,
-  type Eip1193Provider,
   type Signer,
 } from "ethers";
 
@@ -103,43 +102,15 @@ export const savePending = (list: Pending[]) =>
 export const dropPending = (tx: string) =>
   savePending(loadPending().filter((p) => p.tx !== tx));
 
-function ethereum(): Eip1193Provider {
-  const eth = (window as unknown as { ethereum?: Eip1193Provider }).ethereum;
-  if (!eth) throw Error("No browser wallet found");
-  return eth;
-}
-
 /** Connects the browser wallet and switches it to the source network. */
-export async function connect(src: Source): Promise<Signer> {
-  const eth = ethereum();
-  await eth.request({ method: "eth_requestAccounts" });
-  const chainId = "0x" + src.chainId.toString(16);
-  try {
-    await eth.request({
-      method: "wallet_switchEthereumChain",
-      params: [{ chainId }],
-    });
-  } catch (e) {
-    if ((e as { code?: number }).code !== 4902) throw e;
-    await eth.request({
-      method: "wallet_addEthereumChain",
-      params: [
-        {
-          chainId,
-          chainName: src.name,
-          rpcUrls: [src.rpc],
-          blockExplorerUrls: [src.explorer],
-          nativeCurrency: {
-            name: src.native,
-            symbol: src.native,
-            decimals: 18,
-          },
-        },
-      ],
-    });
-  }
-  return new BrowserProvider(eth, src.chainId).getSigner();
-}
+export const connect = (src: Source) =>
+  connectChain({
+    chainId: src.chainId,
+    name: src.name,
+    rpc: src.rpc,
+    explorer: src.explorer,
+    native: src.native,
+  });
 
 export async function usdcBalance(src: Source, s: Signer) {
   const token = new Contract(

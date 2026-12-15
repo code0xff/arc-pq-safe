@@ -153,9 +153,9 @@
             <span class="feature-icon"><svg data-lucide="clock"></svg></span>
             <b data-t>Wallet or Vault</b>
             <span data-t
-              >A Wallet sends payments right away. A Vault waits 1 or 24 hours
-              after you request a withdrawal, and until then you can cancel it
-              or move the balance to your recovery address.</span
+              >A Wallet sends payments right away. A Vault waits between 1 hour
+              and 7 days after you request a withdrawal, and until then you can
+              cancel it or move the balance to your recovery address.</span
             >
           </li>
           <li class="reveal">
@@ -225,12 +225,27 @@
         <div id="app" aria-live="polite"></div>
       </section>
 
+      <section id="rescue" hidden>
+        <div class="intro">
+          <p class="eyebrow" data-t>Recovery wallet</p>
+          <h1 data-t>Protect a Vault from its recovery wallet</h1>
+          <p data-t>
+            Use this page with the wallet set as a Vault's recovery address. If
+            the Vault's keys are stolen, you can cancel anything that is waiting
+            and move the whole balance to this wallet. The recovery wallet needs
+            a little USDC on Arc Testnet for fees.
+          </p>
+        </div>
+        <div id="rescueApp" aria-live="polite"></div>
+      </section>
+
       <section id="advanced" hidden>
         <div class="intro">
           <p class="eyebrow" data-t>Advanced</p>
           <h1 data-t>Signatures and backups</h1>
           <p data-t>
-            Test a post-quantum signature made with your own key, and manage your wallet backups.
+            Test a post-quantum signature made with your own key, and manage
+            your wallet backups.
           </p>
         </div>
         <div class="warn" id="advLocked" hidden>
@@ -245,7 +260,9 @@
           <div class="check-intro">
             <h2 data-t>SLH-DSA signature test</h2>
             <p data-t>
-              Your wallet signs a random message with its SLH-DSA key, and Arc verifies the signature. The same signature is then sent with one character changed, and Arc refuses it.
+              Your wallet signs a random message with its SLH-DSA key, and Arc
+              verifies the signature. The same signature is then sent with one
+              character changed, and Arc refuses it.
             </p>
             <button id="probe" class="primary lg" data-needs="wallet" data-t>
               Sign and check

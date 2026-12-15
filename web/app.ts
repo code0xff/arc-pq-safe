@@ -22,6 +22,7 @@ import {
   getAddress,
   isAddress,
   parseUnits,
+  type Signer,
   formatUnits,
 } from "ethers";
 import {
@@ -39,6 +40,7 @@ import legacy from "./legacy.json";
 import { CHAIN, typed, digest, RPC, type Action } from "./sdk.ts";
 import { WorkerSigner } from "./signer.ts";
 import * as cctp from "./cctp.ts";
+import { connectChain } from "./injected.ts";
 import { t, L, applyLang, initialLang, getLang, type Lang } from "./i18n.ts";
 
 /* ───────────── Basics ───────────── */
@@ -133,13 +135,18 @@ const state: {
   kind: "Wallet" | "Vault";
   delayChoice: string;
   recoveryInput: string;
+  /** Custom delay as typed, with its unit. */
+  customDelay: string;
+  customUnit: "hours" | "days";
   stage: number;
   newAccount: boolean;
 } = {
   view: "welcome",
   kind: "Wallet",
-  delayChoice: "3600",
+  delayChoice: "86400",
   recoveryInput: "",
+  customDelay: "",
+  customUnit: "days",
   stage: 0,
   newAccount: false,
 };
@@ -170,6 +177,11 @@ function usdc(wei: bigint, digits = 2) {
 }
 function duration(sec: number) {
   if (sec <= 0) return L("now", "지금");
+  const d = Math.floor(sec / 86400);
+  if (d) {
+    const h = Math.floor((sec % 86400) / 3600);
+    return L(`${d}d ${h}h`, `${d}일 ${h}시간`);
+  }
   const h = Math.floor(sec / 3600),
     m = Math.floor((sec % 3600) / 60),
     s = Math.floor(sec % 60);
@@ -177,12 +189,18 @@ function duration(sec: number) {
   if (m) return L(`${m}m ${s}s`, `${m}분 ${s}초`);
   return L(`${s}s`, `${s}초`);
 }
-const delayLabel = (d: bigint | string) =>
-  ({
-    "0": L("No delay", "대기 없음"),
-    "3600": L("1 hour", "1시간"),
-    "86400": L("24 hours", "24시간"),
-  })[String(d)] ?? String(d);
+function delayLabel(d: bigint | string) {
+  const sec = Number(d);
+  if (!sec) return L("No delay", "대기 없음");
+  if (sec === 86400) return L("24 hours", "24시간");
+  const days = sec / 86400,
+    hours = sec / 3600;
+  if (Number.isInteger(days))
+    return L(`${days} ${days === 1 ? "day" : "days"}`, `${days}일`);
+  if (Number.isInteger(hours))
+    return L(`${hours} ${hours === 1 ? "hour" : "hours"}`, `${hours}시간`);
+  return duration(sec);
+}
 function ago(ts?: number) {
   if (!ts) return "";
   const s = Math.max(0, Math.floor(Date.now() / 1000 - ts));
@@ -200,7 +218,8 @@ function ago(ts?: number) {
 
 type Recovery = { address?: string; next?: string; after: number };
 /** Deployed code cannot change, so each account is checked once per visit. */
-const kinds = new Map<string, { isVault: boolean; current: boolean }>();
+type Kind = { isVault: boolean; recovery: boolean; trusted: boolean };
+const kinds = new Map<string, Kind>();
 async function accountKind(addr: string) {
   const seen = kinds.get(addr);
   if (seen) return seen;
@@ -212,20 +231,29 @@ async function accountKind(addr: string) {
       (s, i) => s.slice(0, i * 2) + "0".repeat(64) + s.slice(i * 2 + 64),
       code,
     );
+  // The compiler appends a metadata hash of the source, which changes with any
+  // edit to the file even when the deployed code is the same; leave it out.
+  const body = (hex: string) =>
+    hex.slice(0, hex.length - (parseInt(hex.slice(-4), 16) + 2) * 2);
   const known = Object.entries(templates).find(
     ([, t]) =>
       t.code.length === code.length &&
-      mask(t.refs.map((r) => r.start)) === t.code,
+      body(mask(t.refs.map((r) => r.start))) === body(t.code),
   );
-  // Accounts created before Vaults had a recovery address.
-  const old = Object.entries(legacy).find(
-    ([, t]) =>
-      t.size * 2 === code.length && keccak256("0x" + mask(t.refs)) === t.hash,
-  );
+  // Earlier versions: PQVault had no recovery address, PQVault2 had one but
+  // no trusted addresses and no recovery-address actions.
+  const old = Object.entries(legacy).find(([, t]) => {
+    if (t.size * 2 !== code.length) return false;
+    const m = mask(t.refs);
+    return keccak256("0x" + ("body" in t ? body(m) : m)) === t.hash;
+  });
   if (!known && !old) throw Error("Unknown account implementation.");
-  const kind = {
-    isVault: (known ?? old)[0] === "PQVault",
-    current: Boolean(known),
+  const name = (known ?? old)[0];
+  const isVault = name.startsWith("PQVault");
+  const kind: Kind = {
+    isVault,
+    recovery: isVault && (Boolean(known) || name === "PQVault2"),
+    trusted: isVault && Boolean(known),
   };
   kinds.set(addr, kind);
   return kind;
@@ -239,9 +267,13 @@ async function account(addrText: string) {
     rpc.getBalance(addr),
     c.nonce(),
   ]);
-  const { isVault, current } = await accountKind(addr);
+  const {
+    isVault,
+    recovery: hasRecovery,
+    trusted: hasTrusted,
+  } = await accountKind(addr);
   let recovery: Recovery | undefined;
-  if (isVault && current) {
+  if (isVault && hasRecovery) {
     const [address, next, after] = await Promise.all([
       c.recoveryAddress(),
       c.pendingRecovery(),
@@ -253,6 +285,14 @@ async function account(addrText: string) {
       after: Number(after),
     };
   }
+  let trusted: { address: string; after: number }[] | undefined;
+  if (hasTrusted) {
+    const [list, times] = await c.trustedList();
+    trusted = (list as string[]).map((address, i) => ({
+      address,
+      after: Number(times[i]),
+    }));
+  }
   return {
     addr,
     owner: owner as string,
@@ -262,6 +302,8 @@ async function account(addrText: string) {
     isVault,
     /** Undefined for Wallets and for Vaults from before this feature. */
     recovery,
+    /** Undefined for accounts from before trusted addresses. */
+    trusted,
     c: new Contract(addr, isVault ? vault.abi : wallet.abi, rpc),
   };
 }
@@ -353,12 +395,17 @@ async function prepare(b: SignedBundle, a: Info) {
     Transfer: "transferNative",
     ChangeRecovery: "changeRecovery",
     Evacuate: "evacuate",
+    TrustedTransfer: "transferTrusted",
+    AddTrusted: "addTrusted",
+    RemoveTrusted: "removeTrusted",
   };
   const fn = a.c.getFunction(methods[b.action]);
   const head = {
     CancelWithdrawal: [v.requestId, v.nonce, v.keyEpoch, v.deadline],
     ChangeRecovery: [v.recoveryAddress, v.nonce, v.keyEpoch, v.deadline],
     Evacuate: [v.recoveryAddress, v.keyEpoch, v.deadline],
+    AddTrusted: [v.trusted, v.nonce, v.keyEpoch, v.deadline],
+    RemoveTrusted: [v.trusted, v.nonce, v.keyEpoch, v.deadline],
   }[b.action] ?? [v];
   const args = [...head, b.ec, b.pq];
   await fn.staticCall(...args);
@@ -462,7 +509,7 @@ async function scanBlocks(a: Info) {
     }
     const e = a.c.interface.parseLog(l);
     if (!e) continue;
-    if (e.name === "NativeTransferred")
+    if (e.name === "NativeTransferred" || e.name === "TrustedTransferred")
       items.push({
         ...base,
         kind: "out",
@@ -520,6 +567,20 @@ async function scanBlocks(a: Info) {
 }
 /** Keep only requests that are still queued on chain. */
 async function liveRequests(a: Info) {
+  // Newer Vaults list every waiting request on chain, however old.
+  if (a.trusted) {
+    const [ids, list] = await a.c.pendingRequests();
+    const now = Date.now() / 1000;
+    return (ids as string[])
+      .map((id, i) => ({
+        id,
+        recipient: list[i].recipient as string,
+        amount: list[i].amount.toString(),
+        executeAfter: Number(list[i].executeAfter),
+        expiresAt: Number(list[i].expiresAt),
+      }))
+      .filter((r) => r.expiresAt >= now);
+  }
   const reqs = local.get<Req[]>(reqKey(a.addr), []);
   const live = (
     await Promise.all(
@@ -684,17 +745,24 @@ const views: Record<View, () => Promise<string> | string> = {
       </div>
       <div class="vault-options ${state.kind === "Vault" ? "" : "collapsed"}" ${state.kind === "Vault" ? "" : "inert"}>
       <div class="segment" role="radiogroup" aria-label="${L("Delay", "대기 시간")}">
-        ${["3600", "86400"]
+        ${["86400", "259200", "604800", "3600", "custom"]
           .map(
             (d) =>
-              `<button type="button" role="radio" aria-checked="${state.delayChoice === d}" data-action="delay" data-delay="${d}">${delayLabel(d)}</button>`,
+              `<button type="button" role="radio" aria-checked="${state.delayChoice === d}" data-action="delay" data-delay="${d}">${d === "custom" ? L("Custom", "직접 입력") : delayLabel(d)}</button>`,
           )
           .join("")}
       </div>
-      <label><span>${L("Recovery address (optional)", "복구 주소 (선택)")}</span><input id="recoveryInput" class="mono" placeholder="0x…" autocomplete="off" value="${esc(state.recoveryInput)}"></label>
+      <div class="custom-delay" ${state.delayChoice === "custom" ? "" : "hidden"}>
+        <input id="customDelay" class="mono" inputmode="decimal" placeholder="14" value="${esc(state.customDelay)}" aria-label="${L("Waiting period", "대기 시간")}">
+        <div class="segment" role="radiogroup" aria-label="${L("Unit", "단위")}">
+          ${(["hours", "days"] as const).map((u) => `<button type="button" role="radio" aria-checked="${state.customUnit === u}" data-action="delayUnit" data-unit="${u}">${u === "hours" ? L("hours", "시간") : L("days", "일")}</button>`).join("")}
+        </div>
+      </div>
+      <p class="hint">${L("This is how long you have to notice a withdrawal you did not make and stop it. Anything from 1 hour to 30 days. 1 hour is for trying the app; for real money, choose 24 hours or longer. Adding a trusted address or changing the recovery address takes the same time.", "내가 하지 않은 출금을 알아채고 막을 수 있는 시간입니다. 1시간부터 30일까지 정할 수 있습니다. 1시간은 앱을 시험해 볼 때만 쓰고, 실제 자산에는 24시간 이상을 골라 주세요. 신뢰 주소를 추가하거나 복구 주소를 바꿀 때도 같은 시간이 걸립니다.")}</p>
+      <label><span>${L("Recovery address", "복구 주소")}</span><input id="recoveryInput" class="mono" placeholder="0x…" autocomplete="off" value="${esc(state.recoveryInput)}"></label>
       <p class="hint">${L(
-        "If your keys are stolen, you can move the whole balance to this address without waiting. Enter an address whose keys you keep somewhere else. If it is an ordinary ECDSA address, the money will have no post-quantum protection after the move. You can also add one later, but that takes the waiting period chosen above.",
-        "키를 도난당했을 때 대기 시간 없이 전액을 이 주소로 옮길 수 있습니다. 키를 다른 곳에 보관하는 주소를 입력해 주세요. 일반 ECDSA 주소를 넣으면 옮긴 뒤에는 양자내성 보호를 받지 못합니다. 나중에 추가할 수도 있지만 위에서 고른 대기 시간이 걸립니다.",
+        "A second wallet whose keys you keep somewhere else, such as MetaMask or a hardware wallet. If the keys of this account are stolen, that wallet can cancel waiting withdrawals and changes, and move the whole balance to itself at once. It cannot send the money anywhere else. After a move to an ordinary ECDSA address, the money no longer has post-quantum protection.",
+        "키를 다른 곳에 보관하는 두 번째 지갑 주소입니다. MetaMask나 하드웨어 지갑을 쓰면 됩니다. 이 계정의 키를 도난당하면 그 지갑으로 대기 중인 출금과 변경을 취소하고, 전액을 그 지갑으로 바로 옮길 수 있습니다. 다른 곳으로 돈을 보낼 수는 없습니다. 일반 ECDSA 주소로 옮긴 뒤에는 양자내성 보호를 받지 못합니다.",
       )}</p>
       </div>
       <button class="primary lg block" id="deploy" data-action="deploy">${L("Create smart account", "스마트 계정 만들기")}</button>
@@ -799,6 +867,7 @@ async function dashboard() {
         <ul class="requests" id="requests"><li class="skeleton"></li></ul>
       </div>
       ${a?.recovery ? `<div class="card recovery" id="recoveryCard">${recoveryCard(a)}</div>` : ""}
+      ${a?.trusted ? `<div class="card trusted" id="trustedCard">${trustedCard(a)}</div>` : ""}
       <div class="card security">
         <h2>${L("Security", "보안")}</h2>
         <ul class="sec-list">
@@ -839,10 +908,41 @@ function recoveryCard(a: Info) {
       <div class="actions"><button class="sm" data-action="applyRecovery" ${ready ? "" : "disabled"}>${L("Apply", "적용")}</button><button class="ghost sm" data-action="cancelRecovery">${L("Cancel change", "변경 취소")}</button></div></div>`
         : ""
     }
+    ${
+      a.trusted && r.address
+        ? `<p class="hint">${L("Whoever holds the recovery wallet can also stop a theft from this page:", "복구 지갑을 가진 사람은 이 페이지에서도 도난을 막을 수 있습니다:")} <a href="#/rescue/${a.addr}">${L("Recovery wallet page", "복구 지갑 페이지")}</a></p>`
+        : ""
+    }
     <div class="actions">
       ${r.address ? `<button class="danger" data-action="evacuateSheet">${L("Move everything", "전액 옮기기")}</button>` : ""}
       <button class="${r.address ? "ghost" : ""}" data-action="recoverySheet">${r.address ? L("Change", "변경") : L("Set recovery address", "복구 주소 설정")}</button>
     </div>`;
+}
+
+const MAX_TRUSTED = 10;
+function when(ts: number) {
+  return new Date(ts * 1000).toLocaleString(
+    getLang() === "ko" ? "ko-KR" : "en-US",
+    { dateStyle: "medium", timeStyle: "short" },
+  );
+}
+function trustedCard(a: Info) {
+  const now = Date.now() / 1000;
+  const rows = a.trusted
+    .map(
+      (t) => `<li>
+        <button class="addr small" data-copy="${t.address}">${short(t.address)} ${icon("copy")}${icon("check", "done")}</button>
+        <span class="${t.after <= now ? "ok" : "wait"}">${t.after <= now ? L("Ready", "사용 가능") : L("Usable from ", "사용 가능: ") + when(t.after)}</span>
+        <button class="ghost sm" data-action="removeTrusted" data-addr="${t.address}">${L("Remove", "삭제")}</button>
+      </li>`,
+    )
+    .join("");
+  const waiting = a.trusted.some((t) => t.after > now);
+  return `<h2>${L("Trusted addresses", "신뢰 주소")}</h2>
+    <p>${L("Payments to these addresses are sent right away. A new address can be used only after the waiting period, so stolen keys cannot add one and empty the Vault.", "이 주소들로는 기다리지 않고 바로 보냅니다. 새로 추가한 주소는 대기 시간이 지나야 쓸 수 있어서, 키를 훔친 사람이 주소를 추가해 바로 빼 갈 수 없습니다.")}</p>
+    ${rows ? `<ul class="trusted-list">${rows}</ul>` : ""}
+    ${waiting ? `<p class="note">${icon("clock")}${L("If you did not add an address that is still waiting, remove it now.", "직접 추가하지 않은 주소가 대기 중이라면 지금 삭제해 주세요.")}</p>` : ""}
+    ${a.trusted.length < MAX_TRUSTED ? `<div class="actions"><button data-action="trustedSheet">${L("Add address", "주소 추가")}</button></div>` : `<p class="hint">${L("Up to 10 addresses.", "최대 10개까지 등록할 수 있습니다.")}</p>`}`;
 }
 
 let rendering = Promise.resolve();
@@ -904,6 +1004,8 @@ function afterRender(view: View) {
   if (view === "kind") {
     const r = input("recoveryInput");
     r.oninput = () => (state.recoveryInput = r.value);
+    const d = input("customDelay");
+    d.oninput = () => (state.customDelay = d.value);
   }
   if (view === "done") burst();
   if (view === "dashboard") {
@@ -1288,6 +1390,67 @@ async function finishBridge(tx: string, status: (t: string) => void) {
   return "USDC arrived from the other network.";
 }
 
+/* ───────────── Recovery wallet page ───────────── */
+
+const ARC_CHAIN = {
+  chainId: CHAIN,
+  name: "Arc Testnet",
+  rpc: RPC,
+  explorer: EXPLORER,
+  native: "USDC",
+};
+const rescue: { vault?: string; signer?: Signer; me?: string } = {};
+function openRescue(vault?: string) {
+  if (vault && isAddress(vault)) rescue.vault = getAddress(vault);
+  if (rescue.signer && rescue.vault) return renderRescue();
+  $("rescueApp").innerHTML =
+    `<form class="card form rescue-form" data-submit="rescueConnect">
+    <label><span>${L("Vault address", "Vault 주소")}</span><input id="rescueVault" class="mono" placeholder="0x…" autocomplete="off" required value="${esc(rescue.vault ?? "")}"></label>
+    <button class="primary lg block">${L("Connect recovery wallet", "복구 지갑 연결")}</button>
+    <p class="hint">${L("Connects a browser wallet such as MetaMask and switches it to Arc Testnet.", "MetaMask 같은 브라우저 지갑을 연결하고 Arc 테스트넷으로 바꿉니다.")}</p>
+  </form>`;
+}
+async function renderRescue() {
+  const a = await account(rescue.vault);
+  if (!a.isVault || !a.trusted)
+    throw Error(
+      "This Vault was made before recovery wallets could act. Use the emergency exit in the Vault's own app.",
+    );
+  if (a.recovery.address !== rescue.me)
+    throw Error("This wallet is not the recovery address of this Vault.");
+  const reqs = await liveRequests(a);
+  const now = Date.now() / 1000;
+  const waiting = a.trusted.filter((t) => t.after > now);
+  const rows = (items: string[]) =>
+    items.length
+      ? `<ul class="trusted-list">${items.join("")}</ul>`
+      : `<p class="hint">${L("Nothing waiting.", "대기 중인 것이 없습니다.")}</p>`;
+  $("rescueApp").innerHTML = `<div class="rescue-grid">
+    <div class="card">
+      <h2>${L("Vault", "Vault")} <span class="mono">${short(a.addr)}</span></h2>
+      <div class="balance-big"><b>${usdc(a.balance)}</b><small>USDC</small></div>
+      <p>${L("Recovery wallet", "복구 지갑")}: <span class="mono">${short(rescue.me)}</span></p>
+      <button class="danger lg block" data-action="rescueEvacuate" ${a.balance ? "" : "disabled"}>${L("Move everything to this wallet", "전액을 이 지갑으로 옮기기")}</button>
+    </div>
+    <div class="card">
+      <h2>${L("Waiting withdrawals", "대기 중인 출금")}</h2>
+      ${rows(reqs.map((r) => `<li><span>${usdc(BigInt(r.amount))} USDC → <span class="mono">${short(r.recipient)}</span></span><span class="wait">${r.executeAfter > now ? L("Sends from ", "출금 가능: ") + when(r.executeAfter) : L("Can be sent now", "지금 출금 가능")}</span><button class="ghost sm" data-action="rescueCancel" data-id="${r.id}">${L("Cancel", "취소")}</button></li>`))}
+      <h2>${L("Recovery address change", "복구 주소 변경")}</h2>
+      ${rows(a.recovery.next ? [`<li><span class="mono">${short(a.recovery.next)}</span><span class="wait">${L("Applies from ", "적용 가능: ") + when(a.recovery.after)}</span><button class="ghost sm" data-action="rescueCancelChange">${L("Cancel", "취소")}</button></li>`] : [])}
+      <h2>${L("Trusted addresses not yet usable", "아직 대기 중인 신뢰 주소")}</h2>
+      ${rows(waiting.map((t) => `<li><span class="mono">${short(t.address)}</span><span class="wait">${L("Usable from ", "사용 가능: ") + when(t.after)}</span><button class="ghost sm" data-action="rescueRemoveTrusted" data-addr="${t.address}">${L("Remove", "삭제")}</button></li>`))}
+    </div>
+  </div>`;
+}
+/** Sends a recovery-only call from the connected browser wallet. */
+async function rescueCall(method: string, ...args: unknown[]) {
+  const c = new Contract(rescue.vault, vault.abi, rescue.signer);
+  const fn = c.getFunction(method);
+  await fn.staticCall(...args);
+  await receipt(await fn(...args));
+  await renderRescue();
+}
+
 /* ───────────── Sheets ───────────── */
 
 const sheet = $("sheet");
@@ -1337,8 +1500,23 @@ function readRecipient(text: string, from: string) {
     );
   return to;
 }
+/** The chosen waiting period in seconds, within what the contract accepts. */
+function readDelay() {
+  if (state.delayChoice !== "custom") return BigInt(state.delayChoice);
+  const n = Number(state.customDelay.trim());
+  const sec = Math.round(n * (state.customUnit === "days" ? 86400 : 3600));
+  if (
+    !state.customDelay.trim() ||
+    !Number.isFinite(n) ||
+    sec < 3600 ||
+    sec > 30 * 86400
+  )
+    throw Error("Choose a waiting period from 1 hour to 30 days.");
+  return BigInt(sec);
+}
 /** A recovery address must not depend on the keys it is meant to replace. */
 async function readRecovery(text: string) {
+  if (!text.trim()) throw Error("Enter a recovery address.");
   if (!isAddress(text.trim())) throw Error("Enter a valid address.");
   const addr = getAddress(text.trim());
   if (addr === ZeroAddress) throw Error("Enter a valid address.");
@@ -1351,7 +1529,14 @@ async function readRecovery(text: string) {
     throw Error("Choose an address that uses different keys.");
   return addr;
 }
-let draft: { to: string; amount: bigint } | undefined;
+let draft: { to: string; amount: bigint; trusted: boolean } | undefined;
+/** Whether a Vault can pay this address right away. */
+const trustedNow = (to: string) =>
+  Boolean(
+    state.info.trusted?.some(
+      (t) => t.address === to && t.after <= Date.now() / 1000,
+    ),
+  );
 
 /* ───────────── Actions ───────────── */
 
@@ -1484,8 +1669,17 @@ const appActions: Record<
   },
   delay: (el) => {
     state.delayChoice = el.dataset.delay;
-    app
-      .querySelectorAll(".segment button")
+    el.parentElement
+      .querySelectorAll("button")
+      .forEach((c) => c.setAttribute("aria-checked", String(c === el)));
+    const custom = app.querySelector<HTMLElement>(".custom-delay");
+    custom.hidden = state.delayChoice !== "custom";
+    if (!custom.hidden) input("customDelay").focus();
+  },
+  delayUnit: (el) => {
+    state.customUnit = el.dataset.unit as "hours" | "days";
+    el.parentElement
+      .querySelectorAll("button")
       .forEach((c) => c.setAttribute("aria-checked", String(c === el)));
   },
   deploy: async () => {
@@ -1494,11 +1688,10 @@ const appActions: Record<
       owner = state.me.address,
       key = state.me.publicKey,
       isVault = state.kind === "Vault",
-      delay = isVault ? BigInt(state.delayChoice) : 0n,
-      recovery =
-        isVault && state.recoveryInput.trim()
-          ? await readRecovery(state.recoveryInput)
-          : ZeroAddress;
+      delay = isVault ? readDelay() : 0n,
+      recovery = isVault
+        ? await readRecovery(state.recoveryInput)
+        : ZeroAddress;
     const stage = async (n: number) => {
       state.stage = n;
       await render();
@@ -1511,7 +1704,7 @@ const appActions: Record<
       let r, addr: string;
       const factoryAddress = getAddress(
         import.meta.env.VITE_FACTORY_ADDRESS ||
-          "0xaaA03f66165B52275Ae423a091ba3e9F32E1AA58",
+          "0x7E59769AE0d40147b1C88913C1a13544eD64a743",
       );
       const factoryCode = await rpc.getCode(factoryAddress);
       if (factoryCode !== "0x" || import.meta.env.VITE_FACTORY_ADDRESS) {
@@ -1621,13 +1814,15 @@ const appActions: Record<
     const to = readRecipient(input("sendTo").value, state.info.addr);
     const amount = readAmount("sendAmount");
     if (amount > state.info.balance) throw Error("Not enough balance.");
-    draft = { to, amount };
-    const vaultNote = state.info.isVault
-      ? L(
-          `Can be sent after ${delayLabel(state.delay ?? 0n)}`,
-          `${delayLabel(state.delay ?? 0n)} 뒤 보낼 수 있음`,
-        )
-      : L("Arrives immediately", "바로 도착");
+    draft = { to, amount, trusted: trustedNow(to) };
+    const vaultNote = draft.trusted
+      ? L("Arrives immediately (trusted address)", "바로 도착 (신뢰 주소)")
+      : state.info.isVault
+        ? L(
+            `Can be sent after ${delayLabel(state.delay ?? 0n)}`,
+            `${delayLabel(state.delay ?? 0n)} 뒤 보낼 수 있음`,
+          )
+        : L("Arrives immediately", "바로 도착");
     $("sheetBody").innerHTML = `<div class="review enter">
       <div class="review-amount"><b>${usdc(amount, 6).replace(/0+$/, "").replace(/\.$/, "")}</b><small>USDC</small></div>
       <dl class="review-list">
@@ -1642,7 +1837,8 @@ const appActions: Record<
   },
   confirmSend: async () => {
     if (!draft) return;
-    const isVault = state.info.isVault;
+    // Payments to a trusted address leave a Vault at once, like a Wallet's.
+    const isVault = state.info.isVault && !draft.trusted;
     $("sheetBody").innerHTML = `<div class="sending enter">
       <div class="sig-anim">
         <span class="sig s1"><i>${icon("key")}</i>ECDSA</span>
@@ -1652,7 +1848,11 @@ const appActions: Record<
       <p id="sendStage">${L("Signing with both keys…", "두 키로 서명하는 중…")}</p></div>`;
     try {
       const { b, a } = await buildBundle(
-        isVault ? "QueueWithdrawal" : "Transfer",
+        isVault
+          ? "QueueWithdrawal"
+          : draft.trusted
+            ? "TrustedTransfer"
+            : "Transfer",
         {
           recipient: draft.to,
           amount: draft.amount.toString(),
@@ -1753,6 +1953,66 @@ const appActions: Record<
     await refreshAccount();
     await render();
     return "Withdrawal cancelled.";
+  },
+  rescueConnect: async () => {
+    const text = input("rescueVault").value.trim();
+    if (!isAddress(text)) throw Error("Enter a valid address.");
+    rescue.vault = getAddress(text);
+    rescue.signer = await connectChain(ARC_CHAIN);
+    rescue.me = getAddress(await rescue.signer.getAddress());
+    history.replaceState(null, "", "#/rescue/" + rescue.vault);
+    try {
+      await renderRescue();
+    } catch (e) {
+      rescue.signer = undefined;
+      throw e;
+    }
+  },
+  rescueCancel: async (el) => {
+    await rescueCall("recoveryCancelWithdrawal", el.dataset.id);
+    return "Withdrawal cancelled.";
+  },
+  rescueCancelChange: async () => {
+    await rescueCall("recoveryCancelChange");
+    return "Recovery address change cancelled.";
+  },
+  rescueRemoveTrusted: async (el) => {
+    await rescueCall("recoveryRemoveTrusted", el.dataset.addr);
+    return "Trusted address removed.";
+  },
+  rescueEvacuate: async () => {
+    await rescueCall("recoveryEvacuate");
+    return "Moved everything to the recovery wallet.";
+  },
+  trustedSheet: () =>
+    openSheet(
+      L("Add a trusted address", "신뢰 주소 추가"),
+      `<p class="sub">${L("Use this for places you send to often, such as your own exchange deposit address.", "내 거래소 입금 주소처럼 자주 보내는 곳에 쓰세요.")}</p>
+      <form class="form" data-submit="addTrusted">
+        <label><span>${L("Address", "주소")}</span><input id="newTrusted" class="mono" placeholder="0x…" autocomplete="off" required></label>
+        <p class="note">${icon("clock")}${L("It can be used after ", "")}${delayLabel(state.delay)}${L(". Until then, payments to it wait as usual.", " 뒤부터 쓸 수 있습니다. 그때까지는 이 주소로 보내도 평소처럼 대기합니다.")}</p>
+        <button class="primary lg block">${L("Sign and add", "서명하고 추가하기")}</button>
+      </form>`,
+    ),
+  addTrusted: async () => {
+    const trusted = readRecipient(input("newTrusted").value, state.info.addr);
+    if (state.info.trusted.some((t) => t.address === trusted))
+      throw Error("This address is already listed.");
+    const { b, a } = await buildBundle("AddTrusted", { trusted });
+    await submitBundle(b, a);
+    await refreshAccount();
+    await render();
+    closeSheet();
+    return "Trusted address added.";
+  },
+  removeTrusted: async (el) => {
+    const { b, a } = await buildBundle("RemoveTrusted", {
+      trusted: el.dataset.addr,
+    });
+    await submitBundle(b, a);
+    await refreshAccount();
+    await render();
+    return "Trusted address removed.";
   },
   recoverySheet: () =>
     openSheet(
@@ -1900,7 +2160,11 @@ document.addEventListener("click", (e) => {
     return;
   }
   const el = target.closest<HTMLElement>("[data-action]");
-  if (!el || !(el.closest("#app") || el.closest("#sheet"))) return;
+  if (
+    !el ||
+    !(el.closest("#app") || el.closest("#sheet") || el.closest("#rescue"))
+  )
+    return;
   const fn = appActions[el.dataset.action];
   if (fn) {
     e.preventDefault();
@@ -2175,6 +2439,7 @@ function route() {
     );
   moveIndicator();
   if (target === "home") revealHome();
+  if (target === "rescue") openRescue(location.hash.split("/")[2]);
 }
 function moveIndicator() {
   const nav = document.querySelector("nav");

@@ -12,6 +12,9 @@ const ACTIONS = {
   QueueWithdrawal: [...payment, ...common],
   CancelWithdrawal: [{ name: "requestId", type: "bytes32" }, ...common],
   ChangeRecovery: [recovery, ...common],
+  TrustedTransfer: [...payment, ...common],
+  AddTrusted: [{ name: "trusted", type: "address" }, ...common],
+  RemoveTrusted: [{ name: "trusted", type: "address" }, ...common],
   // No sequential nonce: a stolen key must not be able to block an evacuation.
   Evacuate: [recovery, ...uints("deadline", "keyEpoch")],
 };

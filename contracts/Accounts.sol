@@ -155,6 +155,18 @@ contract PQVault is PQAuthorization {
         keccak256(
             "ChangeRecovery(address recoveryAddress,uint256 nonce,uint256 deadline,uint256 keyEpoch)"
         );
+    bytes32 constant TRUSTED_TRANSFER =
+        keccak256(
+            "TrustedTransfer(address recipient,uint256 amount,uint256 nonce,uint256 deadline,uint256 keyEpoch)"
+        );
+    bytes32 constant ADD_TRUSTED =
+        keccak256(
+            "AddTrusted(address trusted,uint256 nonce,uint256 deadline,uint256 keyEpoch)"
+        );
+    bytes32 constant REMOVE_TRUSTED =
+        keccak256(
+            "RemoveTrusted(address trusted,uint256 nonce,uint256 deadline,uint256 keyEpoch)"
+        );
     bytes32 constant EVACUATE =
         keccak256(
             "Evacuate(address recoveryAddress,uint256 deadline,uint256 keyEpoch)"
@@ -165,6 +177,11 @@ contract PQVault is PQAuthorization {
     address public pendingRecovery;
     uint256 public recoveryChangeAfter;
     mapping(bytes32 => bool) public usedEvacuations;
+    /// Addresses that receive payments without the delay once their own
+    /// waiting period has passed. Zero means not listed.
+    uint256 public constant MAX_TRUSTED = 10;
+    address[] private trusted;
+    mapping(address => uint256) public trustedAfter;
     struct Request {
         address recipient;
         uint256 amount;
@@ -172,6 +189,9 @@ contract PQVault is PQAuthorization {
         uint256 expiresAt;
     }
     mapping(bytes32 => Request) public requests;
+    /// Requests still waiting, so anyone watching can find all of them.
+    bytes32[] private pending;
+    mapping(bytes32 => uint256) private pendingSlot;
     event WithdrawalQueued(
         bytes32 indexed requestId,
         address indexed recipient,
@@ -192,15 +212,26 @@ contract PQVault is PQAuthorization {
     event RecoveryChangeCancelled();
     event RecoveryChanged(address indexed recoveryAddress);
     event Evacuated(address indexed recoveryAddress, uint256 amount);
+    event TrustedQueued(address indexed trusted, uint256 activeAfter);
+    event TrustedRemoved(address indexed trusted);
+    event TrustedTransferred(
+        bytes32 indexed intentHash,
+        address indexed recipient,
+        uint256 amount,
+        uint256 nonce
+    );
     constructor(
         address signer,
         bytes32 key,
         uint256 delay,
         address recovery
     ) PQAuthorization(signer, key) {
-        require(delay == 1 hours || delay == 1 days, "Invalid delay");
+// One hour is for trying the app; longer periods are for real use.
+        require(delay >= 1 hours && delay <= 30 days, "Invalid delay");
         require(
-            recovery != signer && recovery != address(this),
+            recovery != address(0) &&
+                recovery != signer &&
+                recovery != address(this),
             "Invalid recovery"
         );
         withdrawalDelay = delay;
@@ -214,6 +245,8 @@ contract PQVault is PQAuthorization {
         id = approvePayment(QUEUE, p, ec, pq);
         uint256 start = block.timestamp + withdrawalDelay;
         requests[id] = Request(p.recipient, p.amount, start, start + 7 days);
+        pending.push(id);
+        pendingSlot[id] = pending.length;
         emit WithdrawalQueued(id, p.recipient, p.amount, start, start + 7 days);
     }
     function executeWithdrawal(bytes32 id) external nonReentrant {
@@ -224,7 +257,7 @@ contract PQVault is PQAuthorization {
                 block.timestamp <= r.expiresAt,
             "Unavailable request"
         );
-        delete requests[id];
+        drop(id);
         pay(r.recipient, r.amount);
         emit WithdrawalExecuted(id, r.recipient, r.amount);
     }
@@ -245,7 +278,7 @@ contract PQVault is PQAuthorization {
             ec,
             pq
         );
-        delete requests[id];
+        drop(id);
         emit WithdrawalCancelled(id);
     }
     /// Queue a new recovery address. It takes effect after the withdrawal delay,
@@ -324,6 +357,137 @@ contract PQVault is PQAuthorization {
         usedEvacuations[digest] = true;
         pay(recovery, amount);
         emit Evacuated(recovery, amount);
+    }
+    function drop(bytes32 id) private {
+        delete requests[id];
+        uint256 slot = pendingSlot[id];
+        bytes32 last = pending[pending.length - 1];
+        pending[slot - 1] = last;
+        pendingSlot[last] = slot;
+        pending.pop();
+        delete pendingSlot[id];
+    }
+    /// Every request that has not been executed or cancelled, expired included.
+    function pendingRequests()
+        external
+        view
+        returns (bytes32[] memory ids, Request[] memory list)
+    {
+        ids = pending;
+        list = new Request[](ids.length);
+        for (uint256 i; i < ids.length; ++i) list[i] = requests[ids[i]];
+    }
+    /* The recovery address holds separate keys. It can stop anything that
+       is waiting and move the balance to itself, but cannot pay anyone else. */
+    modifier onlyRecovery() {
+        require(msg.sender == recoveryAddress, "Only recovery");
+        _;
+    }
+    function recoveryCancelWithdrawal(
+        bytes32 id
+    ) external nonReentrant onlyRecovery {
+        require(requests[id].amount > 0, "Unknown request");
+        drop(id);
+        emit WithdrawalCancelled(id);
+    }
+    function recoveryCancelChange() external nonReentrant onlyRecovery {
+        require(pendingRecovery != address(0), "Invalid recovery");
+        delete pendingRecovery;
+        delete recoveryChangeAfter;
+        emit RecoveryChangeCancelled();
+    }
+    function recoveryRemoveTrusted(
+        address a
+    ) external nonReentrant onlyRecovery {
+        unlist(a);
+    }
+    function recoveryEvacuate() external nonReentrant onlyRecovery {
+        uint256 amount = address(this).balance;
+        require(amount > 0, "Insufficient balance");
+        pay(msg.sender, amount);
+        emit Evacuated(msg.sender, amount);
+    }
+    /// List an address. It can receive without the delay only after the
+    /// delay has passed, so stolen keys cannot add one and pay it at once.
+    function addTrusted(
+        address a,
+        uint256 n,
+        uint256 epoch,
+        uint256 deadline,
+        bytes calldata ec,
+        bytes calldata pq
+    ) external nonReentrant {
+        require(
+            a != address(0) && a != address(this) && trustedAfter[a] == 0,
+            "Invalid trusted"
+        );
+        require(trusted.length < MAX_TRUSTED, "Too many trusted");
+        authorize(
+            keccak256(abi.encode(ADD_TRUSTED, a, n, deadline, epoch)),
+            n,
+            epoch,
+            deadline,
+            ec,
+            pq
+        );
+        trusted.push(a);
+        trustedAfter[a] = block.timestamp + withdrawalDelay;
+        emit TrustedQueued(a, trustedAfter[a]);
+    }
+    function removeTrusted(
+        address a,
+        uint256 n,
+        uint256 epoch,
+        uint256 deadline,
+        bytes calldata ec,
+        bytes calldata pq
+    ) external nonReentrant {
+        authorize(
+            keccak256(abi.encode(REMOVE_TRUSTED, a, n, deadline, epoch)),
+            n,
+            epoch,
+            deadline,
+            ec,
+            pq
+        );
+        unlist(a);
+    }
+    function unlist(address a) private {
+        require(trustedAfter[a] != 0, "Invalid trusted");
+        delete trustedAfter[a];
+        uint256 last = trusted.length - 1;
+        for (uint256 i; i <= last; ++i)
+            if (trusted[i] == a) {
+                trusted[i] = trusted[last];
+                break;
+            }
+        trusted.pop();
+        emit TrustedRemoved(a);
+    }
+    function transferTrusted(
+        Payment calldata p,
+        bytes calldata ec,
+        bytes calldata pq
+    ) external nonReentrant {
+        uint256 after_ = trustedAfter[p.recipient];
+        require(
+            after_ != 0 && block.timestamp >= after_,
+            "Recipient not trusted"
+        );
+        bytes32 digest = approvePayment(TRUSTED_TRANSFER, p, ec, pq);
+        pay(p.recipient, p.amount);
+        emit TrustedTransferred(digest, p.recipient, p.amount, p.nonce);
+    }
+    /// Listed addresses and the time each one becomes usable.
+    function trustedList()
+        external
+        view
+        returns (address[] memory list, uint256[] memory activeAfter)
+    {
+        list = trusted;
+        activeAfter = new uint256[](list.length);
+        for (uint256 i; i < list.length; ++i)
+            activeAfter[i] = trustedAfter[list[i]];
     }
 }
 contract PQAccountFactory {
