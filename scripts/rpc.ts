@@ -12,7 +12,19 @@ export class CurlRpcProvider extends JsonRpcApiProvider {
     this.url = url;
     this._start();
   }
+  // Arc's public endpoint sometimes answers a send with "method not
+  // supported". The same signed transaction can be sent again safely.
   async _send(payload) {
+    for (let attempt = 0; ; attempt++) {
+      const out = await this.post(payload);
+      const refused = out.some(
+        (r) => r.error?.code === -32601 && attempt < 4,
+      );
+      if (!refused) return out;
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+  }
+  async post(payload) {
     const result = await new Promise<string>((resolve, reject) => {
       const child = spawn("curl", [
         "-fsS",

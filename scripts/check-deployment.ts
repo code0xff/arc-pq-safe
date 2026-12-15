@@ -5,7 +5,7 @@ import { Contract, getAddress, keccak256 } from "ethers";
 import { CurlRpcProvider } from "./rpc.ts";
 import { RPC, CHAIN } from "../web/sdk.ts";
 const record = JSON.parse(
-  readFileSync(process.argv[2] || "deployments/1797144150339.json", "utf8"),
+  readFileSync(process.argv[2] || "deployments/1797347164901.json", "utf8"),
 );
 const provider = new CurlRpcProvider(process.env.ARC_TESTNET_RPC_URL || RPC);
 const artifact = (name) =>

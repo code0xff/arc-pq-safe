@@ -30,11 +30,13 @@ The home page has a door you can open with the two keys, or try to open with a f
 
 Both check the same two signatures. A Wallet sends right away and suits everyday amounts. A Vault waits before each withdrawal, which leaves time to react to a mistake or a stolen key:
 
-- Every withdrawal waits one hour or 24 hours, chosen at creation and fixed. Until it is executed, both keys can cancel it. An unexecuted request expires seven days after it becomes ready.
+- Every withdrawal waits for a period chosen at creation and fixed: 24 hours, 3 days, 7 days, or any value from 1 hour to 30 days. One hour is meant for trying the app. Until a withdrawal is executed, both keys can cancel it. An unexecuted request expires seven days after it becomes ready. Waiting requests are listed on chain, so a theft queued long ago still shows up.
 - The emergency exit sends the whole balance to the recovery address with no delay. It needs both signatures and cannot pay anyone else. It does not use the account nonce, so a thief who holds the same keys cannot block it by submitting other requests first.
 - Changing the recovery address takes the same delay as a withdrawal and can be cancelled. The old address keeps working until the change is applied.
+- The recovery address is required and acts on its own, without the Vault's keys. From the Recovery wallet page (`#/rescue/<vault>`), its owner can cancel a waiting withdrawal, cancel a recovery address change, remove a trusted address and move the whole balance to itself. It cannot send money anywhere else. This matters because a thief who has the Vault's keys can also use them.
+- Up to 10 trusted addresses receive payments without the delay. Adding one takes the delay, so stolen keys cannot add an address and pay it at once. The owner can remove one immediately.
 
-If someone else has your keys, use the emergency exit within the delay, then stop using that Vault. The recovery address must have its own keys, stored separately, or one theft takes both. It is optional at creation. A Vault without one can only cancel withdrawals one at a time, and adding one later takes the delay.
+If someone else has your keys, use the emergency exit within the delay, then stop using that Vault. The recovery address must have its own keys, stored separately, or one theft takes both. To use the Recovery wallet page it should be an ordinary wallet such as MetaMask or a hardware wallet, with a little USDC on Arc Testnet for fees.
 
 The app does not send alerts. The delay only helps if you open the Vault and check it more often than the delay you chose.
 
@@ -53,7 +55,7 @@ Open the localhost URL printed by Vite. The production bundle is in dist/. Use H
 
 1. Under Wallet, choose a password of at least 12 characters. The app generates an SLH-DSA key and an ECDSA key in a Web Worker, encrypts both with the password and stores the backup in IndexedDB.
 2. The ECDSA key's address is the fee address. It is an ordinary address that pays network fees. Send it test USDC from https://faucet.circle.com/ (Arc Testnet). The wizard polls the balance and continues once funds arrive.
-3. Create the smart account. Choose Wallet for immediate transfers or Vault for a fixed delay of one hour or 24 hours and an optional recovery address. Deployment checks the PQ key through the live precompile, then reads back the runtime, owner, PQ key, delay and recovery address and stores an account-bound backup.
+3. Create the smart account. Choose Wallet for immediate transfers or Vault for a fixed delay and a required recovery address. Deployment checks the PQ key through the live precompile, then reads back the runtime, owner, PQ key, delay and recovery address and stores an account-bound backup.
 4. Download the backup file. It and the password restore the wallet in any browser. Accounts that were never downloaded show a warning on the dashboard.
 5. On the dashboard, Add funds moves USDC from the fee balance into the account, Receive shows the smart account address and Send signs the payment with both keys, simulates it and submits it. A Vault payment is queued: the pending list counts down the delay and offers Send now or Cancel. The Emergency exit card moves the whole balance to the recovery address and shows any pending change to it. Activity is read from account events and incoming system transfers and kept in local storage.
 
@@ -68,11 +70,11 @@ The service is a static Vite app. There is no application server or database. Br
 ## Code
 
 - contracts/Accounts.sol contains immutable Wallet and Vault contracts, their shared authorization core, the account factory and the ERC-7913 verifier. The Wallet can transfer only native USDC. The Vault binds the recipient, amount and expiry when queueing a withdrawal, and holds the recovery address.
-- web/sdk.ts defines the ArcPQSafe version 1 domain and the Transfer, QueueWithdrawal, CancelWithdrawal, ChangeRecovery and Evacuate typed data. Nonces and amounts cross file boundaries as decimal strings.
+- web/sdk.ts defines the ArcPQSafe version 1 domain and the Transfer, QueueWithdrawal, CancelWithdrawal, ChangeRecovery, Evacuate, TrustedTransfer, AddTrusted and RemoveTrusted typed data. Nonces and amounts cross file boundaries as decimal strings.
 - web/worker.ts generates both keys, authenticates backup metadata, signs, and locks after five minutes without signer activity. web/store.ts persists only encrypted backups and public index data.
 - web/door.ts is the door on the home page. The images in web/assets, for the door and the balance card, were generated with AI.
 - web/story.ts is the animated comparison on the home page. docs/smart-account.svg is the version shown above.
-- scripts/compile.ts generates ABI, creation bytecode and runtime comparison templates. The frontend rejects unrecognized account bytecode. web/legacy.json lists the runtime hashes of accounts created before the recovery address existed, so they still open; old Vaults have no emergency exit and need to be replaced to get one. Direct constructor deployments work without a pre-existing factory. Set VITE_FACTORY_ADDRESS before building to create accounts through a deployed factory.
+- scripts/compile.ts generates ABI, creation bytecode and runtime comparison templates. The frontend rejects unrecognized account bytecode. The comparison leaves out the compiler's trailing metadata hash, which changes with any edit to the source file. web/legacy.json lists earlier account versions so they still open: PQVault had no recovery address or emergency exit, and PQVault2 has an emergency exit but no trusted addresses and no actions by the recovery address. Direct constructor deployments work without a pre-existing factory. Set VITE_FACTORY_ADDRESS before building to create accounts through a deployed factory.
 - contracts/Simulation.sol is a constructor-only test harness. It deploys a fresh account within a single eth_call and checks both balance deltas and the final nonce. The Vault case runs an evacuation, the only Vault payout possible within one block. It is excluded from the web build.
 
 ## Verification

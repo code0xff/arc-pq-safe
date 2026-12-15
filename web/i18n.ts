@@ -36,8 +36,8 @@ const KO: Record<string, string> = {
   "The contract checks an EIP-712 ECDSA signature and an SLH-DSA-SHA2-128s signature for every payment. If either one is missing, the money does not move.":
     "결제할 때마다 컨트랙트가 EIP-712 ECDSA 서명과 SLH-DSA-SHA2-128s 서명을 함께 확인합니다. 둘 중 하나라도 없으면 돈이 나가지 않습니다.",
   "Wallet or Vault": "Wallet 또는 Vault",
-  "A Wallet sends payments right away. A Vault waits 1 or 24 hours after you request a withdrawal, and until then you can cancel it or move the balance to your recovery address.":
-    "Wallet은 결제하면 바로 송금됩니다. Vault는 출금을 요청한 뒤 1시간이나 24시간을 기다려야 하며, 그동안 출금을 취소하거나 잔고를 복구 주소로 옮길 수 있습니다.",
+  "A Wallet sends payments right away. A Vault waits between 1 hour and 7 days after you request a withdrawal, and until then you can cancel it or move the balance to your recovery address.":
+    "Wallet은 결제하면 바로 송금됩니다. Vault는 출금을 요청한 뒤 정해 둔 시간(1시간에서 7일 사이)을 기다려야 하며, 그동안 출금을 취소하거나 잔고를 복구 주소로 옮길 수 있습니다.",
   "Runs in the browser": "브라우저에서 바로 사용합니다",
   "You do not need to install an extension, and we do not run a server. This page connects directly to Arc, and your keys are stored encrypted in your browser.":
     "확장 프로그램을 설치할 필요가 없고, 저희가 따로 운영하는 서버도 없습니다. 이 페이지가 Arc에 직접 연결되며 키는 암호화된 상태로 브라우저에 저장됩니다.",
@@ -59,6 +59,10 @@ const KO: Record<string, string> = {
   "Before you use it": "사용하기 전에 확인해 주세요",
   "If you clear this site's data in your browser, your keys are deleted too. Without the backup file and password, nobody can recover them, including us. This is still experimental, so please use test USDC only.":
     "브라우저에서 사이트 데이터를 지우면 저장된 키도 함께 지워집니다. 백업 파일과 비밀번호가 없으면 저희를 포함해 누구도 복구할 수 없습니다. 아직 실험 단계이니 테스트 USDC로만 사용해 주세요.",
+  "Recovery wallet": "복구 지갑",
+  "Protect a Vault from its recovery wallet": "복구 지갑으로 Vault 지키기",
+  "Use this page with the wallet set as a Vault's recovery address. If the Vault's keys are stolen, you can cancel anything that is waiting and move the whole balance to this wallet. The recovery wallet needs a little USDC on Arc Testnet for fees.":
+    "Vault의 복구 주소로 정해 둔 지갑으로 이 페이지를 사용합니다. Vault의 키를 도난당했다면 대기 중인 출금과 변경을 모두 취소하고, 전액을 이 지갑으로 옮길 수 있습니다. 수수료로 쓸 Arc 테스트넷 USDC가 복구 지갑에 조금 있어야 합니다.",
   "Signatures and backups": "서명과 백업",
   "Test a post-quantum signature made with your own key, and manage your wallet backups.":
     "내 키로 만든 양자내성 서명을 테스트하고, 지갑 백업을 관리합니다.",
@@ -117,6 +121,21 @@ const KO: Record<string, string> = {
 
 // Messages thrown or returned by code: whole strings or prefixes ending in a space.
 const MSG: Record<string, string> = {
+  "This Vault was made before recovery wallets could act. Use the emergency exit in the Vault's own app.":
+    "복구 지갑 기능이 생기기 전에 만든 Vault입니다. Vault 주인의 앱에서 비상 탈출을 사용해 주세요.",
+  "This wallet is not the recovery address of this Vault.":
+    "연결한 지갑이 이 Vault의 복구 주소가 아닙니다.",
+  "Trusted address removed.": "신뢰 주소를 삭제했습니다.",
+  "Trusted address added.":
+    "신뢰 주소를 추가했습니다. 대기 시간이 지나면 사용할 수 있습니다.",
+  "Moved everything to the recovery wallet.":
+    "전액을 복구 지갑으로 옮겼습니다.",
+  "This address is already listed.": "이미 등록된 주소입니다.",
+  "Enter a recovery address.": "복구 주소를 입력해 주세요.",
+  "Choose a waiting period from 1 hour to 30 days.":
+    "대기 시간은 1시간에서 30일 사이로 정해 주세요.",
+  "Recipient not trusted": "아직 사용할 수 없는 신뢰 주소입니다.",
+  "Only recovery": "복구 주소만 할 수 있는 작업입니다.",
   "No browser wallet found":
     "브라우저 지갑을 찾지 못했습니다. MetaMask 같은 지갑을 설치해 주세요.",
   "Not enough USDC on that network": "그 네트워크에 USDC가 부족합니다.",

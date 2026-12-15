@@ -2901,3 +2901,60 @@ button[data-loading]::after,
     grid-template-columns: 1fr;
   }
 }
+
+/* Vault: custom waiting period, trusted addresses, recovery wallet page */
+.custom-delay {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+.custom-delay[hidden] {
+  display: none;
+}
+.trusted-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.trusted-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--edge);
+  border-radius: var(--control);
+  background: var(--recess);
+}
+.trusted-list li > button:last-child {
+  margin-left: auto;
+}
+.trusted-list .ok,
+.trusted-list .wait {
+  color: var(--muted);
+  font-size: 13px;
+}
+.trusted-list .wait {
+  color: var(--accent);
+}
+.rescue-form {
+  max-width: 560px;
+}
+.rescue-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 16px;
+  align-items: start;
+}
+.rescue-grid h2 + .trusted-list,
+.rescue-grid h2 + .hint {
+  margin-bottom: 16px;
+}
+@media (max-width: 720px) {
+  .rescue-grid {
+    grid-template-columns: 1fr;
+  }
+}

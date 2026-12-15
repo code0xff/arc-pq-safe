@@ -61,7 +61,7 @@ try {
     }
     return provider.send(method, params);
   }
-  await page.route("https://rpc.testnet.arc.io/**", async (route) => {
+  async function rpcRoute(route) {
     const body = route.request().postDataJSON();
     async function handle({ id, method, params }) {
       try {
@@ -79,7 +79,8 @@ try {
         ? await Promise.all(body.map(handle))
         : await handle(body),
     });
-  });
+  }
+  await page.route("https://rpc.testnet.arc.io/**", rpcRoute);
   await page.goto("http://localhost:14530/#/wallet");
   const pass = "one-time-testing-password";
   const amount = 1000000000000n;
@@ -155,7 +156,22 @@ try {
   for (const kind of ["Wallet", "Vault"]) {
     await page.locator(`.choice[data-kind="${kind}"]`).click();
     if (kind === "Vault") {
-      assert.equal(await page.locator("[data-delay]").count(), 2);
+      assert.equal(await page.locator("[data-delay]").count(), 5);
+      const refused = (text: string) =>
+        page.waitForFunction(
+          (t) => document.querySelector("#feedback").textContent.includes(t),
+          text,
+        );
+      // A Vault needs a recovery address, and a period of 1 hour to 30 days.
+      await page.locator("#deploy").click();
+      await refused("recovery address");
+      await page.locator('[data-delay="custom"]').click();
+      await page.locator("#customDelay").fill("31");
+      await page.locator("#recoveryInput").fill(getAddress(accounts[2]));
+      await page.locator("#deploy").click();
+      await refused("30 days");
+      // One hour keeps the rest of this test short.
+      await page.locator('[data-delay="3600"]').click();
       // The signing address itself is refused as a recovery address.
       await page.locator("#recoveryInput").fill(fee);
       await page.locator("#deploy").click();
@@ -280,7 +296,98 @@ try {
       ?.textContent.includes("Moved to recovery address"),
   );
   console.log("Recovery change and emergency exit passed");
-  // 5. Lock and unlock with the saved backup.
+  // 5. A trusted address waits once, then receives without the delay.
+  const friend = getAddress(accounts[4]);
+  await page.locator('[data-action="trustedSheet"]').click();
+  await page.locator("#newTrusted").fill(friend);
+  await page.locator('form[data-submit="addTrusted"] .primary').click();
+  await page.waitForSelector("#sheet", { state: "hidden" });
+  await page.waitForSelector(".trusted-list .wait");
+  await page.waitForTimeout(500);
+  await shot("trusted-waiting");
+  await passHour();
+  await page.locator('[data-action="topupSheet"]').click();
+  await page.locator("#topupAmount").fill("1");
+  await page.locator("#topupBtn").click();
+  await page.waitForSelector("#sheet", { state: "hidden" });
+  await waitIdle();
+  const friendBefore = await provider.getBalance(friend);
+  await page.locator('[data-action="sendSheet"]').click();
+  await page.locator("#sendTo").fill(friend);
+  await page.locator("#sendAmount").fill("0.25");
+  await page.locator('form[data-submit="review"] .primary').click();
+  await page.waitForFunction(() =>
+    document.querySelector(".review")?.textContent.includes("trusted"),
+  );
+  await shot("trusted-review");
+  await page.locator("#confirmSend").click();
+  await page.waitForSelector(".result");
+  await page.keyboard.press("Escape");
+  assert.equal(
+    (await provider.getBalance(friend)) - friendBefore,
+    250000000000000000n,
+  );
+  console.log("Trusted address passed");
+  // 6. The recovery wallet stops a theft from its own page.
+  const vaultAddr = await accountAddress();
+  await page.locator('[data-action="sendSheet"]').click();
+  await page.locator("#sendTo").fill(getAddress(accounts[1]));
+  await page.locator("#sendAmount").fill("0.5");
+  await page.locator('form[data-submit="review"] .primary').click();
+  await page.locator("#confirmSend").click();
+  await page.waitForSelector(".result");
+  await page.keyboard.press("Escape");
+  const rescuer = getAddress(accounts[3]);
+  const page2 = await browser.newPage(
+    process.env.MOBILE
+      ? { viewport: { width: 390, height: 844 }, colorScheme: "dark" }
+      : { viewport: { width: 1180, height: 820 } },
+  );
+  page2.on("pageerror", (e) => console.error(e.message));
+  await page2.route("https://rpc.testnet.arc.io/**", rpcRoute);
+  // Stands in for MetaMask holding the recovery address (unlocked in anvil).
+  await page2.addInitScript((from) => {
+    let seq = 0;
+    (window as unknown as { ethereum: unknown }).ethereum = {
+      async request({ method, params }) {
+        if (method === "eth_requestAccounts" || method === "eth_accounts")
+          return [from];
+        if (method === "wallet_switchEthereumChain") return null;
+        const r = await fetch("https://rpc.testnet.arc.io", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: ++seq, method, params }),
+        });
+        const j = await r.json();
+        if (j.error) throw Object.assign(Error(j.error.message), j.error);
+        return j.result;
+      },
+    };
+  }, rescuer);
+  await page2.clock.setSystemTime(Date.now() + offset * 1000);
+  await page2.goto("http://localhost:14530/#/rescue/" + vaultAddr);
+  await page2.locator('form[data-submit="rescueConnect"] .primary').click();
+  await page2.waitForSelector('[data-action="rescueCancel"]');
+  await page2.waitForTimeout(500);
+  if (process.env.SHOTS)
+    await page2.screenshot({
+      path: process.env.SHOTS + "/rescue.png",
+      fullPage: true,
+    });
+  await page2.locator('[data-action="rescueCancel"]').click();
+  await page2.waitForSelector('[data-action="rescueCancel"]', {
+    state: "detached",
+  });
+  await page2.locator('[data-action="rescueEvacuate"]').click();
+  await page2.waitForFunction(() =>
+    document
+      .querySelector("#feedback")
+      .textContent.includes("Moved everything"),
+  );
+  assert.equal(await provider.getBalance(vaultAddr), 0n);
+  await page2.close();
+  console.log("Recovery wallet page passed");
+  // 7. Lock and unlock with the saved backup.
   await page.locator("#lockBtn").click();
   await page.waitForTimeout(500);
   await shot("unlock");
