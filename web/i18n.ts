@@ -59,37 +59,62 @@ const KO: Record<string, string> = {
   "Before you use it": "사용하기 전에 확인해 주세요",
   "If you clear this site's data in your browser, your keys are deleted too. Without the backup file and password, nobody can recover them, including us. This is still experimental, so please use test USDC only.":
     "브라우저에서 사이트 데이터를 지우면 저장된 키도 함께 지워집니다. 백업 파일과 비밀번호가 없으면 저희를 포함해 누구도 복구할 수 없습니다. 아직 실험 단계이니 테스트 USDC로만 사용해 주세요.",
-  "Tools and backups": "도구와 백업",
-  "Manage saved backups, sign payments offline, and check requests and signatures yourself. You do not need these tools for everyday use.":
-    "저장된 백업을 관리하거나 오프라인으로 서명하고, 요청과 서명을 직접 확인할 수 있습니다. 평소에 지갑을 쓸 때는 필요하지 않은 기능입니다.",
-  "Saved backups": "저장된 백업",
-  "Encrypted backups stored in this browser.":
-    "이 브라우저에 저장된 암호화 백업입니다.",
-  Backup: "백업",
+  "Signatures and backups":
+    "서명과 백업",
+  "Test a post-quantum signature made with your own key, and manage your wallet backups.":
+    "내 키로 만든 양자내성 서명을 테스트하고, 지갑 백업을 관리합니다.",
+  "Your wallet is not open, so some buttons are turned off. You only need a password to create one.":
+    "지갑이 열려 있지 않아서 일부 버튼을 사용할 수 없습니다. 지갑이 없다면 비밀번호만 정해서 바로 만들 수 있습니다.",
+  "SLH-DSA signature test":
+    "SLH-DSA 서명 테스트",
+  "Your wallet signs a random message with its SLH-DSA key, and Arc verifies the signature. The same signature is then sent with one character changed, and Arc refuses it.":
+    "지갑의 SLH-DSA 키로 임의의 메시지에 서명하고, Arc에서 그 서명을 검증합니다. 이어서 서명의 한 글자를 바꿔 다시 보내면 Arc가 거절합니다.",
+  "Sign and check": "서명하고 확인하기",
+  "No money moves, and there is no fee.":
+    "돈이 움직이지 않고 수수료도 들지 않습니다.",
+  "Sign a message with the SLH-DSA key": "SLH-DSA 키로 메시지에 서명",
+  "Arc checks the signature": "Arc가 서명 확인",
+  "Arc checks it with one character changed": "한 글자를 바꾼 서명 확인",
+  "Signature size": "서명 크기",
+  "65 bytes": "65바이트",
+  "7,856 bytes": "7,856바이트",
+  "A post-quantum signature is about 120 times larger. The wallet handles this for you, but network fees are higher.":
+    "양자내성 서명은 약 120배 더 큽니다. 지갑이 알아서 처리하지만, 그만큼 네트워크 수수료는 더 듭니다.",
+  "Save a backup": "백업 저장",
+  "You need this file and your password to open the wallet in another browser, or after clearing browser data.":
+    "다른 브라우저에서 지갑을 열거나 브라우저 데이터를 지운 뒤 다시 열려면 이 파일과 비밀번호가 필요합니다.",
+  "Wallet in this browser": "이 브라우저에 있는 지갑",
   "Download backup": "백업 다운로드",
-  "Restore from a file": "파일로 복원",
+  "Restore from a backup": "백업으로 복원하기",
+  "Open a wallet you made in another browser with its backup file.":
+    "다른 브라우저에서 만든 지갑을 백업 파일로 열 수 있습니다.",
   "Backup file": "백업 파일",
   Password: "비밀번호",
   "Restore and unlock": "복원하고 열기",
-  "Post-quantum check": "양자내성 서명 확인",
-  "Sign a random challenge with your unlocked key and verify it with the Arc precompile.":
-    "열려 있는 키로 임의의 값을 서명하고 Arc 프리컴파일로 검증합니다.",
-  "Run verification": "검증 실행",
+  "Developer tools": "개발자 도구",
+  "Offline signing and Vault requests. You do not need these for everyday use.":
+    "오프라인 서명과 Vault 요청 기능입니다. 평소에는 필요하지 않습니다.",
   "Offline signing": "오프라인 서명",
-  "Sign a payment from the open account into a file, then submit it from any browser with a funded wallet.":
-    "열려 있는 계정의 결제를 파일로 서명해 두고, 수수료 잔고가 있는 어느 브라우저에서든 제출합니다.",
+  "Sign a payment now and send it later, even from another browser. Whoever sends it pays the fee, but cannot change the recipient or the amount. The file expires 15 minutes after signing.":
+    "지금 서명해 두고 나중에 다른 브라우저에서도 보낼 수 있습니다. 보내는 쪽이 수수료를 내지만 받는 주소나 금액은 바꿀 수 없습니다. 파일은 서명하고 15분이 지나면 만료됩니다.",
+  "Create a smart account first to use step 1.":
+    "1단계를 사용하려면 먼저 스마트 계정을 만들어 주세요.",
+  "1. Sign and save a file": "1. 서명해서 파일로 저장",
   Recipient: "받는 주소",
   "Amount in USDC": "금액 (USDC)",
-  "Sign and export": "서명하고 내보내기",
+  "Sign and save file": "서명하고 파일 저장",
+  "2. Send the signed file": "2. 서명한 파일 보내기",
   "Signed file": "서명된 파일",
-  "Check and submit": "확인하고 제출",
-  "Vault request by ID": "ID로 Vault 요청 찾기",
-  "Look up, execute or cancel any queued withdrawal.":
-    "대기 중인 출금을 조회, 실행하거나 취소합니다.",
+  "Check and send": "확인하고 보내기",
+  "Find a Vault withdrawal": "Vault 출금 요청 찾기",
+  "Withdrawals you requested in this browser are already on the dashboard. Use this for one requested somewhere else.":
+    "이 브라우저에서 요청한 출금은 대시보드에 나옵니다. 다른 곳에서 요청한 출금을 찾을 때 사용하세요.",
+  "This works only while a Vault account is open.":
+    "Vault 계정이 열려 있을 때만 사용할 수 있습니다.",
   "Request ID": "요청 ID",
-  Read: "조회",
-  Execute: "실행",
-  "Sign cancellation": "취소 서명",
+  "Look up": "조회",
+  "Send now": "지금 보내기",
+  "Save a signed cancellation": "취소 서명을 파일로 저장",
 };
 
 // Messages thrown or returned by code: whole strings or prefixes ending in a space.
@@ -105,6 +130,8 @@ const MSG: Record<string, string> = {
   "Expected digest": "32바이트 다이제스트가 필요합니다",
   "Choose a valid file.": "올바른 파일을 선택하세요.",
   "Arc rejected the signature": "Arc가 서명을 거부했습니다",
+  "Arc accepted a changed signature":
+    "Arc가 바뀐 서명을 통과시켰습니다. 결과를 믿을 수 없습니다.",
   "Unknown account implementation.": "알 수 없는 계정 구현입니다.",
   "Receipt unavailable or failed: ": "영수증이 없거나 실패했습니다: ",
   "Signed file exported. Request ID: ": "서명 파일을 내보냈습니다. 요청 ID: ",
@@ -122,8 +149,6 @@ const MSG: Record<string, string> = {
   "Confirmed ": "확정 ",
   "No pending request": "대기 중인 요청 없음",
   "Withdrawal confirmed ": "출금 확정 ",
-  "Arc verified 7,856-byte signature for digest ":
-    "Arc가 7,856바이트 서명을 검증했습니다. 다이제스트: ",
   "Working…": "처리 중…",
   "Unexpected RPC network": "예상과 다른 RPC 네트워크입니다",
   "Use at least 12 characters.": "12자 이상 입력하세요.",
