@@ -68,18 +68,17 @@ try {
   console.log("Backup restored after wrong-password rejection");
   await page.locator("#probe").click();
   await page.waitForFunction(
-    () => document.querySelector("#proof").textContent.includes("Arc verified"),
+    () =>
+      document
+        .querySelector("#proof")
+        .textContent.includes("refused the changed"),
     undefined,
     { timeout: 90000 },
   );
   console.log("Browser-generated signature verified on Arc Testnet");
   await page.locator("#lockBtn").click();
-  await page.locator("#probe").click();
-  await page.waitForFunction(() =>
-    document
-      .querySelector("#feedback")
-      .textContent.includes("Open your wallet"),
-  );
+  await page.locator("#advLocked").waitFor();
+  assert(await page.locator("#probe").isDisabled());
   console.log("Signing blocked after lock");
   // Every static string has a Korean translation.
   const missing = await page.evaluate(async () => {

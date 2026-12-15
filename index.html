@@ -228,24 +228,79 @@
       <section id="advanced" hidden>
         <div class="intro">
           <p class="eyebrow" data-t>Advanced</p>
-          <h1 data-t>Tools and backups</h1>
+          <h1 data-t>Signatures and backups</h1>
           <p data-t>
-            Manage saved backups, sign payments offline, and check requests and
-            signatures yourself. You do not need these tools for everyday use.
+            Test a post-quantum signature made with your own key, and manage your wallet backups.
           </p>
+        </div>
+        <div class="warn" id="advLocked" hidden>
+          <svg data-lucide="lock"></svg>
+          <p data-t>
+            Your wallet is not open, so some buttons are turned off. You only
+            need a password to create one.
+          </p>
+          <a class="button" href="#/wallet" data-t>Open wallet</a>
+        </div>
+        <div class="card check">
+          <div class="check-intro">
+            <h2 data-t>SLH-DSA signature test</h2>
+            <p data-t>
+              Your wallet signs a random message with its SLH-DSA key, and Arc verifies the signature. The same signature is then sent with one character changed, and Arc refuses it.
+            </p>
+            <button id="probe" class="primary lg" data-needs="wallet" data-t>
+              Sign and check
+            </button>
+            <p class="hint" data-t>No money moves, and there is no fee.</p>
+          </div>
+          <div class="check-run">
+            <ol id="checkSteps">
+              <li>
+                <i></i><span data-t>Sign a message with the SLH-DSA key</span
+                ><em></em>
+              </li>
+              <li>
+                <i></i><span data-t>Arc checks the signature</span><em></em>
+              </li>
+              <li>
+                <i></i
+                ><span data-t>Arc checks it with one character changed</span
+                ><em></em>
+              </li>
+            </ol>
+            <output id="proof"></output>
+            <div class="sizes">
+              <h3 data-t>Signature size</h3>
+              <div class="size ec">
+                <span>ECDSA</span><i></i><b data-t>65 bytes</b>
+              </div>
+              <div class="size pq">
+                <span>SLH-DSA</span><i></i><b data-t>7,856 bytes</b>
+              </div>
+              <p class="hint" data-t>
+                A post-quantum signature is about 120 times larger. The wallet
+                handles this for you, but network fees are higher.
+              </p>
+            </div>
+          </div>
         </div>
         <div class="columns">
           <div class="card">
-            <div class="tool-icon"><svg data-lucide="folder-key"></svg></div>
-            <h2 data-t>Saved backups</h2>
-            <p data-t>Encrypted backups stored in this browser.</p>
+            <h2 data-t>Save a backup</h2>
+            <p data-t>
+              You need this file and your password to open the wallet in another
+              browser, or after clearing browser data.
+            </p>
             <label
-              ><span data-t>Backup</span
+              ><span data-t>Wallet in this browser</span
               ><select id="savedKey"></select
             ></label>
             <button id="downloadKey" data-t>Download backup</button>
-            <hr />
-            <h2 data-t>Restore from a file</h2>
+          </div>
+          <div class="card">
+            <h2 data-t>Restore from a backup</h2>
+            <p data-t>
+              Open a wallet you made in another browser with its backup file.
+            </p>
             <label
               ><span data-t>Backup file</span
               ><input type="file" id="backup" accept=".json,application/json"
@@ -256,57 +311,78 @@
             /></label>
             <button id="restore" data-t>Restore and unlock</button>
           </div>
-          <div class="card">
-            <div class="tool-icon"><svg data-lucide="shield-check"></svg></div>
-            <h2 data-t>Post-quantum check</h2>
-            <p data-t>
-              Sign a random challenge with your unlocked key and verify it with
-              the Arc precompile.
-            </p>
-            <button id="probe" data-t>Run verification</button>
-            <output id="proof"></output>
-          </div>
         </div>
-        <div class="columns">
-          <div class="card">
-            <div class="tool-icon"><svg data-lucide="key-round"></svg></div>
-            <h2 data-t>Offline signing</h2>
-            <p data-t>
-              Sign a payment from the open account into a file, then submit it
-              from any browser with a funded wallet.
-            </p>
-            <label
-              ><span data-t>Recipient</span
-              ><input id="recipient" class="mono" placeholder="0x…"
-            /></label>
-            <label
-              ><span data-t>Amount in USDC</span
-              ><input id="amount" class="mono" inputmode="decimal"
-            /></label>
-            <button id="sign" data-t>Sign and export</button>
-            <hr />
-            <label
-              ><span data-t>Signed file</span
-              ><input type="file" id="bundle" accept=".json,application/json"
-            /></label>
-            <button id="submit" data-t>Check and submit</button>
-          </div>
-          <div class="card">
-            <div class="tool-icon"><svg data-lucide="clock"></svg></div>
-            <h2 data-t>Vault request by ID</h2>
-            <p data-t>Look up, execute or cancel any queued withdrawal.</p>
-            <label
-              ><span data-t>Request ID</span
-              ><input id="request" class="mono" placeholder="0x…"
-            /></label>
-            <div class="actions">
-              <button id="status" data-t>Read</button>
-              <button id="execute" data-t>Execute</button>
-              <button id="cancel" data-t>Sign cancellation</button>
+        <details class="dev">
+          <summary>
+            <span
+              ><b data-t>Developer tools</b
+              ><small data-t
+                >Offline signing and Vault requests. You do not need these for
+                everyday use.</small
+              ></span
+            >
+          </summary>
+          <div class="columns">
+            <div class="card">
+              <h2 data-t>Offline signing</h2>
+              <p data-t>
+                Sign a payment now and send it later, even from another browser.
+                Whoever sends it pays the fee, but cannot change the recipient
+                or the amount. The file expires 15 minutes after signing.
+              </p>
+              <p class="hint needs" data-for="account" data-t>
+                Create a smart account first to use step 1.
+              </p>
+              <h3 data-t>1. Sign and save a file</h3>
+              <label
+                ><span data-t>Recipient</span
+                ><input id="recipient" class="mono" placeholder="0x…"
+              /></label>
+              <label
+                ><span data-t>Amount in USDC</span
+                ><input
+                  id="amount"
+                  class="mono"
+                  inputmode="decimal"
+                  placeholder="0.00"
+              /></label>
+              <button id="sign" data-needs="account" data-t>
+                Sign and save file
+              </button>
+              <hr />
+              <h3 data-t>2. Send the signed file</h3>
+              <label
+                ><span data-t>Signed file</span
+                ><input type="file" id="bundle" accept=".json,application/json"
+              /></label>
+              <button id="submit" data-needs="wallet" data-t>
+                Check and send
+              </button>
             </div>
-            <output id="requestInfo"></output>
+            <div class="card">
+              <h2 data-t>Find a Vault withdrawal</h2>
+              <p data-t>
+                Withdrawals you requested in this browser are already on the
+                dashboard. Use this for one requested somewhere else.
+              </p>
+              <p class="hint needs" data-for="vault" data-t>
+                This works only while a Vault account is open.
+              </p>
+              <label
+                ><span data-t>Request ID</span
+                ><input id="request" class="mono" placeholder="0x…"
+              /></label>
+              <div class="actions">
+                <button id="status" data-needs="vault" data-t>Look up</button>
+                <button id="execute" data-needs="vault" data-t>Send now</button>
+                <button id="cancel" data-needs="vault" data-t>
+                  Save a signed cancellation
+                </button>
+              </div>
+              <output id="requestInfo"></output>
+            </div>
           </div>
-        </div>
+        </details>
       </section>
       <output role="status" id="feedback"></output>
     </main>

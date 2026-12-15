@@ -851,6 +851,7 @@ function render() {
     app.innerHTML = `<div class="view ${changed && !reduceMotion.matches ? "enter" : ""}" data-view="${view}">${html}</div>`;
     state.shown = view;
     $("lockBtn").hidden = !state.me;
+    syncAdvanced();
     afterRender(view);
   });
   return rendering;
@@ -1762,7 +1763,7 @@ async function runAction(
   } finally {
     if (button && document.body.contains(button)) {
       delete button.dataset.loading;
-      button.disabled = false;
+      button.disabled = !available(button);
     }
   }
 }
@@ -1830,6 +1831,33 @@ async function refreshSaved() {
     box.add(new Option(L("No saved backups", "저장된 백업 없음"), ""));
   if ([...box.options].some((o) => o.value === previous)) box.value = previous;
 }
+/** Whether the open wallet can do what a button on this page needs. */
+function available(el: HTMLElement) {
+  const need = el.dataset.needs ?? el.dataset.for;
+  const kind = state.backup?.binding?.kind;
+  if (!need) return true;
+  if (!state.me) return false;
+  if (need === "account") return Boolean(kind);
+  return need === "vault" ? kind === "Vault" : true;
+}
+function syncAdvanced() {
+  $("advLocked").hidden = Boolean(state.me);
+  document
+    .querySelectorAll<HTMLButtonElement>("#advanced [data-needs]")
+    .forEach((b) => {
+      if (!b.dataset.loading) b.disabled = !available(b);
+    });
+  document
+    .querySelectorAll<HTMLElement>("#advanced .needs")
+    .forEach((p) => (p.hidden = !state.me || available(p)));
+}
+function clearCheck() {
+  $("proof").textContent = "";
+  document.querySelectorAll<HTMLElement>("#checkSteps li").forEach((li) => {
+    delete li.dataset.state;
+    li.querySelector("em").textContent = "";
+  });
+}
 const advanced: Record<string, () => Promise<string>> = {
   downloadKey: async () => {
     const id = $<HTMLSelectElement>("savedKey").value;
@@ -1867,9 +1895,52 @@ const advanced: Record<string, () => Promise<string>> = {
     await decide();
     return "Restored and unlocked.";
   },
-  probe: async () =>
-    ($("proof").textContent =
-      t("Arc verified 7,856-byte signature for digest ") + (await probe())),
+  probe: async () => {
+    if (!state.me) throw Error("Open your wallet first.");
+    const steps = [...document.querySelectorAll<HTMLElement>("#checkSteps li")];
+    clearCheck();
+    const key = state.me.publicKey;
+    const message = keccak256(randomBytes(32));
+    let signature = "";
+    const run = async (i: number, job: () => Promise<string>) => {
+      steps[i].dataset.state = "busy";
+      try {
+        steps[i].querySelector("em").textContent = await job();
+        steps[i].dataset.state = "done";
+      } catch (e) {
+        steps[i].dataset.state = "failed";
+        throw e;
+      }
+    };
+    await run(0, async () => {
+      const started = performance.now();
+      signature = await work("sign", { message });
+      const sec = ((performance.now() - started) / 1000).toFixed(1);
+      return L(`Signed in ${sec} s`, `${sec}초 걸림`);
+    });
+    await run(1, async () => {
+      if (!(await pq.verifySlhDsaSha2128s(key, message, signature)))
+        throw Error("Arc rejected the signature");
+      return L("Accepted", "통과");
+    });
+    await run(2, async () => {
+      const last = signature.at(-1) === "0" ? "1" : "0";
+      if (
+        await pq.verifySlhDsaSha2128s(
+          key,
+          message,
+          signature.slice(0, -1) + last,
+        )
+      )
+        throw Error("Arc accepted a changed signature");
+      return L("Refused, as expected", "예상대로 거절");
+    });
+    $("proof").textContent = L(
+      "Arc accepted your signature and refused the changed one.",
+      "Arc가 내 서명은 통과시키고, 한 글자를 바꾼 서명은 거절했습니다.",
+    );
+    return "";
+  },
   sign: async () => {
     const to = readRecipient(input("recipient").value, current());
     const a = await account(current());
@@ -1996,6 +2067,7 @@ function revealHome() {
 
 function setLang(next: Lang) {
   applyLang(next);
+  clearCheck();
   renderStory();
   renderDoor();
   localStorage.lang = next;
