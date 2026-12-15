@@ -1813,23 +1813,40 @@ app.addEventListener("drop", (e) => {
 
 /* ───────────── Advanced page ───────────── */
 
+const pickedKey = () =>
+  document.querySelector<HTMLInputElement>("#savedKey input:checked")?.value ??
+  "";
 async function refreshSaved() {
-  const box = $<HTMLSelectElement>("savedKey");
-  const previous = box.value;
+  const box = $("savedKey");
+  const previous = pickedKey();
   const entries = await savedEntries();
+  if (!entries.length) {
+    const p = document.createElement("p");
+    p.className = "hint";
+    p.textContent = L("No saved backups", "저장된 백업 없음");
+    box.replaceChildren(p);
+    return;
+  }
   box.replaceChildren(
-    ...entries.map(
-      (e) =>
-        new Option(
-          e.label +
-            (e.downloaded ? "" : " · " + L("not backed up", "백업 안 됨")),
-          e.id,
-        ),
-    ),
+    ...entries.map((e) => {
+      const row = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = "savedKey";
+      input.value = e.id;
+      const name = document.createElement("span");
+      name.textContent = e.label;
+      row.append(input, name);
+      if (!e.downloaded) {
+        const tag = document.createElement("small");
+        tag.textContent = L("Not backed up", "백업 안 됨");
+        row.append(tag);
+      }
+      return row;
+    }),
   );
-  if (!entries.length)
-    box.add(new Option(L("No saved backups", "저장된 백업 없음"), ""));
-  if ([...box.options].some((o) => o.value === previous)) box.value = previous;
+  const inputs = [...box.querySelectorAll<HTMLInputElement>("input")];
+  (inputs.find((i) => i.value === previous) ?? inputs[0]).checked = true;
 }
 /** Whether the open wallet can do what a button on this page needs. */
 function available(el: HTMLElement) {
@@ -1860,7 +1877,7 @@ function clearCheck() {
 }
 const advanced: Record<string, () => Promise<string>> = {
   downloadKey: async () => {
-    const id = $<HTMLSelectElement>("savedKey").value;
+    const id = pickedKey();
     const entry = (await savedEntries()).find((e) => e.id === id);
     if (!entry) throw Error("Select a saved backup first");
     downloadBackup(entry.backup);
