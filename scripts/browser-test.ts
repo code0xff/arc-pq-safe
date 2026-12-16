@@ -76,6 +76,20 @@ try {
     { timeout: 90000 },
   );
   console.log("Browser-generated signature verified on Arc Testnet");
+  const anatomy = await page.evaluate(() => ({
+    parts: [...document.querySelectorAll("#anatomy .hex")].map(
+      (p) => p.textContent.replace(/\s/g, "").length / 2,
+    ),
+    key: document.querySelector("#keyView .pk")?.textContent ?? "",
+  }));
+  assert(anatomy.parts.reduce((a, b) => a + b, 0) === 7856);
+  assert(anatomy.parts.length === 9 && anatomy.key.includes("PK.root"));
+  console.log("Signature breakdown and key view shown");
+  const shots = process.env.SHOT_DIR;
+  if (shots) {
+    await page.locator("#anatomy").screenshot({ path: shots + "/anatomy.png" });
+    await page.locator(".card.keys").screenshot({ path: shots + "/keys.png" });
+  }
   await page.locator("#lockBtn").click();
   await page.locator("#advLocked").waitFor();
   assert(await page.locator("#probe").isDisabled());

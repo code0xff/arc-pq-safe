@@ -2244,7 +2244,131 @@ function available(el: HTMLElement) {
   if (need === "account") return Boolean(kind);
   return need === "vault" ? kind === "Vault" : true;
 }
+/* SLH-DSA-SHA2-128s: n = 16, 14 FORS trees of height 12, 7 layers of height 9. */
+const N = 16,
+  FORS = 14 * (1 + 12) * N,
+  LAYER = (35 + 9) * N;
+const hexPre = (hex: string) =>
+  `<pre class="hex">${hex.replace(/(.{64})/g, "$1\n").trim()}</pre>`;
+const keyRow = (label: string, size: string, body: string, note: string) =>
+  `<div class="key-row"><div class="key-head"><b>${label}</b><span>${size}</span></div>${body}<p class="hint">${note}</p></div>`;
+let keysShown = "";
+function renderKeys() {
+  const me = state.me,
+    acct = state.backup?.binding?.account;
+  const id = me
+    ? `${me.address}:${me.publicKey}:${acct || ""}:${L("en", "ko")}`
+    : "";
+  if (id === keysShown) return;
+  keysShown = id;
+  const box = $("keyView");
+  if (!me) {
+    box.innerHTML = `<p class="hint">${L("Open your wallet to see its keys.", "지갑을 열면 키를 볼 수 있습니다.")}</p>`;
+    return;
+  }
+  const pk = me.publicKey.replace(/^0x/, "");
+  box.innerHTML =
+    keyRow(
+      L("ECDSA address", "ECDSA 주소"),
+      L("20 bytes", "20바이트"),
+      `<button class="addr small" data-copy="${me.address}">${me.address} ${icon("copy")}${icon("check", "done")}</button>`,
+      L(
+        "Derived from a secp256k1 public key. It also pays network fees. A large enough quantum computer could recover this key.",
+        "secp256k1 공개키에서 나온 주소이고, 네트워크 수수료도 이 주소가 냅니다. 충분히 큰 양자컴퓨터가 나오면 이 키는 풀릴 수 있습니다.",
+      ),
+    ) +
+    keyRow(
+      L("SLH-DSA public key", "SLH-DSA 공개키"),
+      L("32 bytes", "32바이트"),
+      `<button class="pk" data-copy="0x${pk}"><span><small>PK.seed</small>${pk.slice(0, 32)}</span><span><small>PK.root</small>${pk.slice(32)}</span></button>`,
+      L(
+        "PK.seed is a random value mixed into every hash. PK.root is the root of the top tree. Verification recomputes a root from the signature and compares it with this value. The scheme uses only a hash function (SHA-256), and no known quantum algorithm breaks it in practice.",
+        "PK.seed는 모든 해시에 섞이는 무작위 값이고, PK.root는 최상위 트리의 루트입니다. 서명을 따라 계산한 값이 이 루트와 같아야 검증을 통과합니다. 해시 함수(SHA-256)만 쓰기 때문에, 알려진 양자 알고리즘으로는 실용적으로 깰 수 없습니다.",
+      ),
+    ) +
+    keyRow(
+      L("SLH-DSA secret key", "SLH-DSA 비밀키"),
+      L("64 bytes, not shown", "64바이트, 표시 안 함"),
+      `<div class="sk"><span>SK.seed</span><span>SK.prf</span><span>PK.seed</span><span>PK.root</span></div>`,
+      L(
+        "SK.seed generates every one-time key in the trees, and SK.prf makes the per-signature random value. Both are encrypted with your password.",
+        "SK.seed로 트리 안의 일회용 키를 모두 만들고, SK.prf로 서명마다 쓰는 무작위 값을 만듭니다. 둘 다 비밀번호로 암호화되어 있습니다.",
+      ),
+    ) +
+    `<p class="onchain" id="keyChain">${acct ? L("Reading the key stored in your smart account…", "스마트 계정에 저장된 키를 읽는 중…") : L("This key is not linked to a smart account yet.", "이 키는 아직 스마트 계정과 연결되지 않았습니다.")}</p>`;
+  if (acct)
+    account(acct)
+      .then((a) => {
+        if (keysShown !== id) return;
+        const ok = a.key === me.publicKey && a.owner === me.address;
+        $("keyChain").innerHTML = ok
+          ? `${icon("check")}${L(`Smart account ${short(acct)} stores the same two keys on Arc.`, `스마트 계정 ${short(acct)}이 Arc에 같은 두 키를 저장하고 있습니다.`)}`
+          : L(
+              "The keys stored on Arc do not match this wallet.",
+              "Arc에 저장된 키가 이 지갑과 다릅니다.",
+            );
+      })
+      .catch(() => {
+        if (keysShown === id)
+          $("keyChain").textContent = L(
+            "Could not read the smart account.",
+            "스마트 계정을 읽지 못했습니다.",
+          );
+      });
+}
+function renderAnatomy(signature: string) {
+  const hex = signature.replace(/^0x/, ""),
+    at = (a: number, b: number) => hex.slice(a * 2, b * 2);
+  const total = hex.length / 2;
+  const layers = Array.from({ length: 7 }, (_, i) => {
+    const start = N + FORS + i * LAYER;
+    return `<li><b>${L(`Layer ${i + 1}`, `${i + 1}층`)}</b> ${L("WOTS+ signature 560 B, authentication path 144 B", "WOTS+ 서명 560바이트, 인증 경로 144바이트")}${hexPre(at(start, start + LAYER))}</li>`;
+  }).join("");
+  const part = (
+    cls: string,
+    name: string,
+    bytes: number,
+    what: string,
+    body: string,
+  ) =>
+    `<details class="part ${cls}"><summary><i></i><b>${name}</b><span>${bytes.toLocaleString()} ${L("bytes", "바이트")}</span></summary><p class="hint">${what}</p>${body}</details>`;
+  $("anatomy").innerHTML =
+    `<h3>${L("Inside this signature", "이 서명의 구성")}</h3>
+    <div class="bar"><i class="r"></i><i class="f"></i><i class="h"></i></div>` +
+    part(
+      "r",
+      L("Randomizer R", "랜덤값 R"),
+      N,
+      L(
+        "Made from SK.prf and the message. It makes each signature different.",
+        "SK.prf와 메시지로 만듭니다. 서명마다 값이 달라집니다.",
+      ),
+      hexPre(at(0, N)),
+    ) +
+    part(
+      "f",
+      "FORS",
+      FORS,
+      L(
+        "The message hash picks one leaf in each of 14 trees. For each tree, the signature holds a 16-byte secret value and a 12-step authentication path to the root.",
+        "메시지 해시로 트리 14개에서 리프를 하나씩 고릅니다. 트리마다 16바이트 비밀값과 루트까지의 인증 경로(12단계)가 들어갑니다.",
+      ),
+      hexPre(at(N, N + FORS)),
+    ) +
+    part(
+      "h",
+      L("Hypertree", "하이퍼트리"),
+      7 * LAYER,
+      L(
+        "Seven layers of WOTS+ one-time signatures. Each layer signs the root of the tree below it, and the top layer leads to PK.root.",
+        "WOTS+ 일회용 서명 7층입니다. 각 층이 아래층 트리의 루트에 서명하고, 맨 위층은 PK.root로 이어집니다.",
+      ),
+      `<ol class="layers">${layers}</ol>`,
+    );
+  $("anatomy").hidden = false;
+}
 function syncAdvanced() {
+  renderKeys();
   $("advLocked").hidden = Boolean(state.me);
   document
     .querySelectorAll<HTMLButtonElement>("#advanced [data-needs]")
@@ -2257,6 +2381,7 @@ function syncAdvanced() {
 }
 function clearCheck() {
   $("proof").textContent = "";
+  $("anatomy").hidden = true;
   document.querySelectorAll<HTMLElement>("#checkSteps li").forEach((li) => {
     delete li.dataset.state;
     li.querySelector("em").textContent = "";
@@ -2319,6 +2444,7 @@ const advanced: Record<string, () => Promise<string>> = {
     await run(0, async () => {
       const started = performance.now();
       signature = await work("sign", { message });
+      renderAnatomy(signature);
       const sec = ((performance.now() - started) / 1000).toFixed(1);
       return L(`Signed in ${sec} s`, `${sec}초 걸림`);
     });

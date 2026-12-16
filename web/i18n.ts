@@ -69,6 +69,9 @@ const KO: Record<string, string> = {
   "Your wallet is not open, so some buttons are turned off. You only need a password to create one.":
     "지갑이 열려 있지 않아서 일부 버튼을 사용할 수 없습니다. 지갑이 없다면 비밀번호만 정해서 바로 만들 수 있습니다.",
   "SLH-DSA signature test": "SLH-DSA 서명 테스트",
+  "Your keys": "내 키",
+  "Your smart account accepts a payment only when both keys have signed it. Public keys are shown here. Secret keys stay encrypted in this browser.":
+    "스마트 계정은 두 키가 모두 서명한 결제만 받아들입니다. 여기에는 공개키만 보여 줍니다. 비밀키는 이 브라우저에 암호화된 채로 남아 있습니다.",
   "Your wallet signs a random message with its SLH-DSA key, and Arc verifies the signature. The same signature is then sent with one character changed, and Arc refuses it.":
     "지갑의 SLH-DSA 키로 임의의 메시지에 서명하고, Arc에서 그 서명을 검증합니다. 이어서 서명의 한 글자를 바꿔 다시 보내면 Arc가 거절합니다.",
   "Sign and check": "서명하고 확인하기",

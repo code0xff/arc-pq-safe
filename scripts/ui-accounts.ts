@@ -400,6 +400,14 @@ try {
   await page.locator("#unlockWallet").click();
   await page.waitForSelector("#balanceValue");
   console.log("Lock and unlock passed");
+
+  // 8. The key view reads the keys stored in the smart account.
+  await page.evaluate(() => (location.hash = "#/advanced"));
+  await page.waitForFunction(() =>
+    document.querySelector("#keyChain")?.textContent.includes("same two keys"),
+  );
+  await shot("keys");
+  console.log("Key view passed");
 } finally {
   await browser.close();
   previewServer.httpServer.close();
