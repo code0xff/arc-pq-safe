@@ -406,7 +406,10 @@ try {
   await page.waitForFunction(() =>
     document.querySelector("#keyChain")?.textContent.includes("same two keys"),
   );
-  await shot("keys");
+  if (process.env.SHOTS)
+    await page
+      .locator(".card.keys")
+      .screenshot({ path: process.env.SHOTS + "/keys-card.png" });
   console.log("Key view passed");
 } finally {
   await browser.close();
