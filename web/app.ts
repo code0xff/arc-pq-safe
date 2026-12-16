@@ -11,6 +11,7 @@ import {
   id as eventTopic,
   zeroPadValue,
   JsonRpcProvider,
+  type JsonRpcPayload,
   Contract,
   ContractFactory,
   formatEther,
@@ -64,7 +65,25 @@ const FAUCET = "https://faucet.circle.com/";
 const EXPLORER = "https://explorer.testnet.arc.io";
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
-const rpc = new JsonRpcProvider(RPC, CHAIN, {
+/** Arc's RPC sometimes answers a request with -32601 "method not supported".
+ * Resending the same request (including a signed transaction) is safe. */
+class ArcProvider extends JsonRpcProvider {
+  async _send(payload: JsonRpcPayload | JsonRpcPayload[]) {
+    for (let attempt = 0; ; attempt++) {
+      const out = await super._send(payload);
+      if (
+        attempt >= 4 ||
+        !out.some(
+          (r) =>
+            "error" in r && (r.error as { code?: number })?.code === -32601,
+        )
+      )
+        return out;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+}
+const rpc = new ArcProvider(RPC, CHAIN, {
   staticNetwork: true,
   // Balances are read right after a receipt; never serve a pre-block answer.
   cacheTimeout: -1,
