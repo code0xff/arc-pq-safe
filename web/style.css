@@ -2958,15 +2958,20 @@ button[data-loading]::after,
     grid-template-columns: 1fr;
   }
 }
-.keys {
-  display: grid;
-  gap: 14px;
+.keys .check-run {
+  gap: 0;
 }
 .key-row {
   display: grid;
   gap: 8px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.key-row:first-child {
+  padding-top: 0;
+}
+.key-row .hint {
+  margin: 0;
 }
 .key-head {
   display: flex;
@@ -3027,8 +3032,7 @@ button[data-loading]::after,
 }
 .onchain {
   display: flex;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
+  padding-top: 16px;
   align-items: center;
   gap: 8px;
   margin: 0;
