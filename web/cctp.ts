@@ -5,6 +5,7 @@
 import { connectChain } from "./injected.ts";
 import {
   Contract,
+  JsonRpcProvider,
   zeroPadValue,
   ZeroHash,
   type Signer,
@@ -119,6 +120,34 @@ export async function usdcBalance(src: Source, s: Signer) {
     s,
   );
   return (await token.balanceOf(await s.getAddress())) as bigint;
+}
+
+/** USDC and gas held by `owner` on every source network, read over public RPCs.
+ * A network that does not answer gets null. */
+export async function balances(owner: string) {
+  return Promise.all(
+    SOURCES.map(async (src) => {
+      const p = new JsonRpcProvider(src.rpc, src.chainId, {
+        staticNetwork: true,
+      });
+      try {
+        const token = new Contract(
+          src.usdc,
+          ["function balanceOf(address) view returns(uint256)"],
+          p,
+        );
+        const [usdc, gas] = await Promise.all([
+          token.balanceOf(owner) as Promise<bigint>,
+          p.getBalance(owner),
+        ]);
+        return { src, usdc, gas };
+      } catch {
+        return { src, usdc: null, gas: null };
+      } finally {
+        p.destroy();
+      }
+    }),
+  );
 }
 
 /** The highest fee Circle may take for a fast transfer, with some margin. */

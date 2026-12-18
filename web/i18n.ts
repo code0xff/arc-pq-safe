@@ -141,13 +141,12 @@ const MSG: Record<string, string> = {
   "Only recovery": "복구 주소만 할 수 있는 작업입니다.",
   "No browser wallet found":
     "브라우저 지갑을 찾지 못했습니다. MetaMask 같은 지갑을 설치해 주세요.",
-  "Not enough USDC on that network": "그 네트워크에 USDC가 부족합니다.",
   "Could not read the transfer fee": "전송 수수료를 확인하지 못했습니다.",
   "Circle is not answering right now": "Circle 서버가 지금 응답하지 않습니다.",
   "Arc refused the transfer": "Arc가 전송을 받지 않았습니다.",
   "Transfer not found": "전송 기록을 찾지 못했습니다.",
-  "Choose a network first": "먼저 네트워크를 골라 주세요.",
-  "Enter an amount": "금액을 입력해 주세요.",
+  "Choose at least one network": "네트워크를 하나 이상 골라 주세요.",
+  "No USDC on this network": "이 네트워크에는 USDC가 없습니다.",
   "Circle has not confirmed the transfer yet. Try Finish later.":
     "Circle이 아직 전송을 확인하지 않았습니다. 잠시 뒤 '마저 받기'를 눌러 주세요.",
   "USDC arrived from the other network.":
