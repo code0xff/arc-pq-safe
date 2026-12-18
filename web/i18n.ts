@@ -147,6 +147,11 @@ const MSG: Record<string, string> = {
   "Transfer not found": "전송 기록을 찾지 못했습니다.",
   "Choose at least one network": "네트워크를 하나 이상 골라 주세요.",
   "No USDC on this network": "이 네트워크에는 USDC가 없습니다.",
+  "Not enough USDC to cover the relayer fee":
+    "릴레이어 수수료를 내기에 USDC가 부족합니다.",
+  "The relayer failed": "릴레이어가 전송하지 못했습니다.",
+  "The relay transaction failed": "릴레이어의 전송 거래가 실패했습니다.",
+  "Relayer fee too low": "릴레이어 수수료가 너무 낮습니다.",
   "Circle has not confirmed the transfer yet. Try Finish later.":
     "Circle이 아직 전송을 확인하지 않았습니다. 잠시 뒤 '마저 받기'를 눌러 주세요.",
   "USDC arrived from the other network.":

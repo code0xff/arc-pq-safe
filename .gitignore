@@ -6,3 +6,4 @@ dist/
 *encrypted-key*.json
 *.bundle.json
 arc-signed-intent.json
+dist-relay/

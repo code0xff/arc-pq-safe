@@ -18,6 +18,7 @@ import {
   ZeroAddress,
   parseEther,
   randomBytes,
+  hexlify,
   keccak256,
   verifyTypedData,
   getAddress,
@@ -42,6 +43,13 @@ import { CHAIN, typed, digest, RPC, type Action } from "./sdk.ts";
 import { WorkerSigner } from "./signer.ts";
 import * as cctp from "./cctp.ts";
 import { browserAccount, connectChain } from "./injected.ts";
+import {
+  RELAYER_URL,
+  RELAY_ADDRESS,
+  RELAY_FEE,
+  orderJson,
+  relayOrder,
+} from "./relay.ts";
 import { t, L, applyLang, initialLang, getLang, type Lang } from "./i18n.ts";
 
 /* ───────────── Basics ───────────── */
@@ -1326,7 +1334,22 @@ const friendly = (e: {
 const bridge: {
   owner?: string;
   rows?: Awaited<ReturnType<typeof cctp.balances>>;
+  /** Networks where the relayer can pay gas. */
+  relay?: Set<number>;
 } = {};
+async function relayQuote(): Promise<Set<number>> {
+  try {
+    const r = await fetch(RELAYER_URL + "/quote", {
+      signal: AbortSignal.timeout(8000),
+    });
+    const q: { relay: string; chains: { chainId: number; ready: boolean }[] } =
+      await r.json();
+    if (q.relay !== RELAY_ADDRESS) return new Set();
+    return new Set(q.chains.filter((c) => c.ready).map((c) => c.chainId));
+  } catch {
+    return new Set();
+  }
+}
 function bridgePending() {
   return cctp
     .loadPending()
@@ -1338,13 +1361,14 @@ function bridgePending() {
     .join("");
 }
 function bridgeRow(r: NonNullable<typeof bridge.rows>[number]) {
-  const has = r.usdc !== null && r.usdc > 0n,
-    noGas = has && r.gas === 0n;
+  const relayed = bridge.relay?.has(r.src.chainId),
+    has = r.usdc !== null && r.usdc > (relayed ? RELAY_FEE : 0n),
+    noGas = has && r.gas === 0n && !relayed;
   const amount =
     r.usdc === null
       ? L("Could not read", "읽지 못함")
       : `${Number(formatUnits(r.usdc, 6)).toLocaleString(undefined, { maximumFractionDigits: 2 })} USDC`;
-  return `<label data-src="${r.src.id}"><input type="checkbox" name="bridgeFrom" value="${r.src.id}"${has && !noGas ? " checked" : ""}${has ? "" : " disabled"}><span>${r.src.name}</span><small>${amount}${noGas ? ` · ${L(`no ${r.src.native} for gas`, `가스용 ${r.src.native} 없음`)}` : ""}</small><em></em></label>`;
+  return `<label data-src="${r.src.id}"><input type="checkbox" name="bridgeFrom" value="${r.src.id}"${has && !noGas ? " checked" : ""}${has && !noGas ? "" : " disabled"}><span>${r.src.name}</span><small>${amount}${noGas ? ` · ${L(`no ${r.src.native} for gas`, `가스용 ${r.src.native} 없음`)}` : ""}</small><em></em></label>`;
 }
 function bridgeSheet() {
   const waiting = bridgePending();
@@ -1352,7 +1376,17 @@ function bridgeSheet() {
     ? `<button class="primary lg block" data-action="bridgeConnect">${L("Connect browser wallet", "브라우저 지갑 연결")}</button>`
     : `<form class="form" data-submit="bridge">
       <div class="field"><span>${L(`Balances of ${short(bridge.owner)}`, `${short(bridge.owner)}의 잔액`)}</span><div id="bridgeFrom" class="picker">${bridge.rows.map(bridgeRow).join("")}</div></div>
-      <p class="hint">${L("The whole USDC balance of each selected network is moved, one network after another. Your browser wallet asks you to approve and confirm on each network. Circle takes a small fee for fast transfers, usually under 0.01%, and Arc's fee for receiving comes from your fee balance.", "고른 네트워크의 USDC를 전부, 한 네트워크씩 차례로 옮깁니다. 네트워크마다 브라우저 지갑에서 승인과 전송 확인을 해야 합니다. 빠른 전송에는 Circle 수수료가 조금 붙고(보통 0.01% 미만), Arc에서 받을 때 드는 수수료는 수수료 잔고에서 나갑니다.")}</p>
+      <p class="hint">${
+        bridge.relay?.size
+          ? L(
+              `The whole USDC balance of each selected network is moved, one network after another. You sign once per network and need no gas there: the relayer pays it and takes ${formatUnits(RELAY_FEE, 6)} USDC per network. Circle adds a small fast-transfer fee, usually under 0.01%.`,
+              `고른 네트워크의 USDC를 전부, 한 네트워크씩 차례로 옮깁니다. 네트워크마다 서명 한 번이면 되고 그 네트워크의 가스는 필요 없습니다. 가스는 릴레이어가 내고, 네트워크마다 ${formatUnits(RELAY_FEE, 6)} USDC를 수수료로 뗍니다. 빠른 전송에는 Circle 수수료도 조금 붙습니다(보통 0.01% 미만).`,
+            )
+          : L(
+              "The whole USDC balance of each selected network is moved, one network after another. Your browser wallet asks you to approve and confirm on each network, and you need a little gas there. Circle takes a small fee for fast transfers, usually under 0.01%.",
+              "고른 네트워크의 USDC를 전부, 한 네트워크씩 차례로 옮깁니다. 네트워크마다 브라우저 지갑에서 승인과 전송 확인을 해야 하고, 그 네트워크의 가스가 조금 필요합니다. 빠른 전송에는 Circle 수수료가 조금 붙습니다(보통 0.01% 미만).",
+            )
+      } ${L("Arc's fee for receiving comes from your fee balance.", "Arc에서 받을 때 드는 수수료는 수수료 잔고에서 나갑니다.")}</p>
       <p class="hint" id="bridgeStatus" aria-live="polite"></p>
       <button class="primary lg block">${L("Move selected to this account", "고른 네트워크에서 모두 가져오기")}</button>
       <button type="button" class="block" data-action="bridgeConnect">${L("Read balances again", "잔액 다시 읽기")}</button>
@@ -1368,7 +1402,10 @@ function bridgeSheet() {
 async function bridgeConnect() {
   toast(L("Reading balances…", "잔액을 읽는 중…"), "busy");
   bridge.owner = getAddress(await browserAccount());
-  bridge.rows = await cctp.balances(bridge.owner);
+  [bridge.rows, bridge.relay] = await Promise.all([
+    cctp.balances(bridge.owner),
+    relayQuote(),
+  ]);
   bridgeSheet();
   return "";
 }
@@ -1407,6 +1444,50 @@ async function bridgeRun() {
       const s = await cctp.connect(src);
       const amount = await cctp.usdcBalance(src, s);
       if (amount === 0n) throw Error("No USDC on this network");
+      if (bridge.relay?.has(src.chainId)) {
+        if (amount <= RELAY_FEE)
+          throw Error("Not enough USDC to cover the relayer fee");
+        status(
+          L(
+            `Sign the ${src.name} transfer in your browser wallet…`,
+            `브라우저 지갑에서 ${src.name} 전송에 서명해 주세요…`,
+          ),
+        );
+        const order = await relayOrder({
+          signer: s,
+          chainId: src.chainId,
+          usdc: src.usdc,
+          usdcName: await cctp.usdcName(src, s),
+          relay: RELAY_ADDRESS,
+          value: amount,
+          recipient,
+          relayFee: RELAY_FEE,
+          maxFee: await cctp.fastFee(src, amount - RELAY_FEE),
+          salt: hexlify(randomBytes(32)),
+          validBefore: BigInt(Math.floor(Date.now() / 1000) + 3600),
+        });
+        mark(id, L("Relaying", "릴레이어가 전송 중"), "busy");
+        const res = await fetch(RELAYER_URL + "/relay", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: `{"chainId":${src.chainId},"order":${orderJson(order)}}`,
+        });
+        const out: { tx?: string; error?: string } = await res.json();
+        if (!res.ok || !out.tx) throw Error(out.error ?? "The relayer failed");
+        cctp.savePending([
+          ...cctp.loadPending(),
+          {
+            source: id,
+            tx: out.tx,
+            amount: (amount - RELAY_FEE).toString(),
+            recipient,
+            at: Date.now(),
+          },
+        ]);
+        sent.push({ id, tx: out.tx });
+        mark(id, L("Sent", "보냄"), "busy");
+        continue;
+      }
       const maxFee = await cctp.fastFee(src, amount);
       status(
         L(

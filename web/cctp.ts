@@ -122,6 +122,14 @@ export async function usdcBalance(src: Source, s: Signer) {
   return (await token.balanceOf(await s.getAddress())) as bigint;
 }
 
+export async function usdcName(src: Source, s: Signer) {
+  return (await new Contract(
+    src.usdc,
+    ["function name() view returns(string)"],
+    s,
+  ).name()) as string;
+}
+
 /** USDC and gas held by `owner` on every source network, read over public RPCs.
  * A network that does not answer gets null. */
 export async function balances(owner: string) {

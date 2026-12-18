@@ -7,6 +7,9 @@ const input = {
     "Accounts.sol": {
       content: fs.readFileSync("contracts/Accounts.sol", "utf8"),
     },
+    "Relay.sol": {
+      content: fs.readFileSync("contracts/Relay.sol", "utf8"),
+    },
   },
   settings: {
     optimizer: { enabled: true, runs: 200 },
@@ -34,7 +37,10 @@ for (const issue of result.errors ?? []) console.error(issue.formattedMessage);
 if (result.errors?.some((x) => x.severity === "error")) process.exit(1);
 fs.mkdirSync("generated", { recursive: true });
 for (const [name, contract] of Object.entries(
-  result.contracts["Accounts.sol"] as Record<
+  {
+    ...result.contracts["Accounts.sol"],
+    CCTPRelay: result.contracts["Relay.sol"].CCTPRelay,
+  } as Record<
     string,
     {
       abi: import("ethers").InterfaceAbi;
