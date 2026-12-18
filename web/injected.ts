@@ -17,6 +17,15 @@ function ethereum(): Eip1193Provider {
   return eth;
 }
 
+/** The browser wallet's selected account, asking for access if needed. */
+export async function browserAccount(): Promise<string> {
+  const [a] = (await ethereum().request({
+    method: "eth_requestAccounts",
+  })) as string[];
+  if (!a) throw Error("No browser wallet found");
+  return a;
+}
+
 /** Connects the browser wallet and switches it to the given network. */
 export async function connectChain(c: Chain): Promise<Signer> {
   const eth = ethereum();

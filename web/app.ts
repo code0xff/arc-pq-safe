@@ -41,7 +41,7 @@ import legacy from "./legacy.json";
 import { CHAIN, typed, digest, RPC, type Action } from "./sdk.ts";
 import { WorkerSigner } from "./signer.ts";
 import * as cctp from "./cctp.ts";
-import { connectChain } from "./injected.ts";
+import { browserAccount, connectChain } from "./injected.ts";
 import { t, L, applyLang, initialLang, getLang, type Lang } from "./i18n.ts";
 
 /* ───────────── Basics ───────────── */
@@ -1306,88 +1306,177 @@ setInterval(async () => {
 
 /* ───────────── CCTP deposits ───────────── */
 
-function readDecimal(id: string) {
-  const v = input(id).value.trim();
-  if (!/^\d+(\.\d{1,6})?$/.test(v)) throw Error("Enter an amount");
-  return v;
-}
-function bridgeSheet() {
-  const mine = cctp
+/** A short reason for one network's row in the transfer list. */
+const friendly = (e: {
+  code?: string;
+  reason?: string;
+  shortMessage?: string;
+  message?: string;
+}) =>
+  e.code === "ACTION_REJECTED"
+    ? L("Cancelled in wallet", "지갑에서 취소함")
+    : t(
+        REVERTS[e.reason] ??
+          e.shortMessage ??
+          e.reason ??
+          e.message ??
+          String(e),
+      );
+/** The browser wallet and what it holds on each source network. */
+const bridge: {
+  owner?: string;
+  rows?: Awaited<ReturnType<typeof cctp.balances>>;
+} = {};
+function bridgePending() {
+  return cctp
     .loadPending()
-    .filter((p) => p.recipient.toLowerCase() === state.info.addr.toLowerCase());
-  const waiting = mine
+    .filter((p) => p.recipient.toLowerCase() === state.info.addr.toLowerCase())
     .map((p) => {
       const src = cctp.SOURCES.find((s) => s.id === p.source);
       return `<div class="bridge-pending"><span>${formatUnits(BigInt(p.amount), 6)} USDC · ${src?.name ?? p.source}</span><button type="button" class="mini-btn" data-action="bridgeFinish" data-tx="${p.tx}">${L("Finish", "마저 받기")}</button></div>`;
     })
     .join("");
-  openSheet(
-    L("Bring USDC from another network", "다른 네트워크에서 USDC 가져오기"),
-    `<p class="sub">${L("Moves test USDC from another network into this account with Circle CCTP. You need a browser wallet such as MetaMask holding test USDC and a little gas on that network.", "Circle CCTP로 다른 네트워크의 테스트 USDC를 이 계정으로 옮깁니다. 그 네트워크의 테스트 USDC와 약간의 가스가 들어 있는 MetaMask 같은 브라우저 지갑이 필요합니다.")}</p>
-    ${waiting ? `<p class="hint">${L("Transfers still to be received", "아직 받지 않은 전송")}</p>${waiting}` : ""}
-    <form class="form" data-submit="bridge">
-      <div class="field"><span>${L("From", "보내는 네트워크")}</span><div id="bridgeFrom" class="picker" role="radiogroup">${cctp.SOURCES.map((s, i) => `<label><input type="radio" name="bridgeFrom" value="${s.id}"${i ? "" : " checked"}><span>${s.name}</span></label>`).join("")}</div></div>
-      <label><span>${L("Amount", "금액")}</span><div class="amount"><input id="bridgeAmount" class="mono" inputmode="decimal" placeholder="0.00" required><span>USDC</span></div></label>
-      <p class="hint">${L("Circle takes a small fee for the fast transfer, usually under 0.01%. Arc's fee for receiving is paid from your fee balance.", "빠른 전송에는 Circle 수수료가 조금 붙습니다. 보통 0.01%가 안 됩니다. Arc에서 받을 때 드는 수수료는 수수료 잔고에서 나갑니다.")}</p>
+}
+function bridgeRow(r: NonNullable<typeof bridge.rows>[number]) {
+  const has = r.usdc !== null && r.usdc > 0n,
+    noGas = has && r.gas === 0n;
+  const amount =
+    r.usdc === null
+      ? L("Could not read", "읽지 못함")
+      : `${Number(formatUnits(r.usdc, 6)).toLocaleString(undefined, { maximumFractionDigits: 2 })} USDC`;
+  return `<label data-src="${r.src.id}"><input type="checkbox" name="bridgeFrom" value="${r.src.id}"${has && !noGas ? " checked" : ""}${has ? "" : " disabled"}><span>${r.src.name}</span><small>${amount}${noGas ? ` · ${L(`no ${r.src.native} for gas`, `가스용 ${r.src.native} 없음`)}` : ""}</small><em></em></label>`;
+}
+function bridgeSheet() {
+  const waiting = bridgePending();
+  const body = !bridge.rows
+    ? `<button class="primary lg block" data-action="bridgeConnect">${L("Connect browser wallet", "브라우저 지갑 연결")}</button>`
+    : `<form class="form" data-submit="bridge">
+      <div class="field"><span>${L(`Balances of ${short(bridge.owner)}`, `${short(bridge.owner)}의 잔액`)}</span><div id="bridgeFrom" class="picker">${bridge.rows.map(bridgeRow).join("")}</div></div>
+      <p class="hint">${L("The whole USDC balance of each selected network is moved, one network after another. Your browser wallet asks you to approve and confirm on each network. Circle takes a small fee for fast transfers, usually under 0.01%, and Arc's fee for receiving comes from your fee balance.", "고른 네트워크의 USDC를 전부, 한 네트워크씩 차례로 옮깁니다. 네트워크마다 브라우저 지갑에서 승인과 전송 확인을 해야 합니다. 빠른 전송에는 Circle 수수료가 조금 붙고(보통 0.01% 미만), Arc에서 받을 때 드는 수수료는 수수료 잔고에서 나갑니다.")}</p>
       <p class="hint" id="bridgeStatus" aria-live="polite"></p>
-      <button class="primary lg block">${L("Transfer", "가져오기")}</button>
-    </form>
+      <button class="primary lg block">${L("Move selected to this account", "고른 네트워크에서 모두 가져오기")}</button>
+      <button type="button" class="block" data-action="bridgeConnect">${L("Read balances again", "잔액 다시 읽기")}</button>
+    </form>`;
+  openSheet(
+    L("Bring USDC from other networks", "다른 네트워크에서 USDC 가져오기"),
+    `<p class="sub">${L("Moves test USDC held by your browser wallet (such as MetaMask) on other networks into this account with Circle CCTP.", "MetaMask 같은 브라우저 지갑이 다른 네트워크에 가진 테스트 USDC를 Circle CCTP로 이 계정에 옮깁니다.")}</p>
+    ${waiting ? `<p class="hint">${L("Transfers still to be received", "아직 받지 않은 전송")}</p>${waiting}` : ""}
+    ${body}
     <a class="button block" href="${FAUCET}" target="_blank" rel="noreferrer">${L("Get test USDC on other networks", "다른 네트워크의 테스트 USDC 받기")} ${icon("ext")}</a>`,
   );
 }
+async function bridgeConnect() {
+  toast(L("Reading balances…", "잔액을 읽는 중…"), "busy");
+  bridge.owner = getAddress(await browserAccount());
+  bridge.rows = await cctp.balances(bridge.owner);
+  bridgeSheet();
+  return "";
+}
 async function bridgeRun() {
-  const id = document.querySelector<HTMLInputElement>(
-    "#bridgeFrom input:checked",
-  )?.value;
-  const src = cctp.SOURCES.find((s) => s.id === id);
-  if (!src) throw Error("Choose a network first");
-  const amount = parseUnits(readDecimal("bridgeAmount"), 6);
-  if (amount <= 0n) throw Error("Enter an amount");
+  const ids = [
+    ...document.querySelectorAll<HTMLInputElement>("#bridgeFrom input:checked"),
+  ].map((i) => i.value);
+  if (!ids.length) throw Error("Choose at least one network");
+  await needGas();
   const recipient = state.info.addr;
+  const mark = (id: string, text: string, kind = "") => {
+    const em = document.querySelector<HTMLElement>(
+      `#bridgeFrom [data-src="${id}"] em`,
+    );
+    if (em) {
+      em.textContent = text;
+      em.dataset.kind = kind;
+    }
+  };
   const status = (text: string) => {
     const el = document.getElementById("bridgeStatus");
     if (el) el.textContent = text;
     toast(text, "busy");
   };
-  status(L("Connecting your browser wallet…", "브라우저 지갑에 연결하는 중…"));
-  const s = await cctp.connect(src);
-  if ((await cctp.usdcBalance(src, s)) < amount)
-    throw Error("Not enough USDC on that network");
-  const maxFee = await cctp.fastFee(src, amount);
-  status(
+  document
+    .querySelectorAll<HTMLInputElement>("#bridgeFrom input")
+    .forEach((i) => (i.disabled = true));
+  ids.forEach((id) => mark(id, L("Queued", "대기")));
+  // 1. Burn on every network first: each needs the user at the wallet.
+  const sent: { id: string; tx: string }[] = [];
+  for (const id of ids) {
+    const src = cctp.SOURCES.find((s) => s.id === id);
+    mark(id, L("Confirm in wallet", "지갑에서 확인"), "busy");
+    try {
+      status(L(`Switching to ${src.name}…`, `${src.name}(으)로 전환하는 중…`));
+      const s = await cctp.connect(src);
+      const amount = await cctp.usdcBalance(src, s);
+      if (amount === 0n) throw Error("No USDC on this network");
+      const maxFee = await cctp.fastFee(src, amount);
+      status(
+        L(
+          `Approve USDC on ${src.name} in your browser wallet…`,
+          `브라우저 지갑에서 ${src.name}의 USDC 사용을 승인해 주세요…`,
+        ),
+      );
+      await cctp.approveIfNeeded(src, s, amount);
+      status(
+        L(
+          `Confirm the transfer on ${src.name} in your browser wallet…`,
+          `브라우저 지갑에서 ${src.name} 전송을 확인해 주세요…`,
+        ),
+      );
+      const tx = await cctp.burn(src, s, amount, maxFee, recipient);
+      cctp.savePending([
+        ...cctp.loadPending(),
+        {
+          source: id,
+          tx,
+          amount: amount.toString(),
+          recipient,
+          at: Date.now(),
+        },
+      ]);
+      sent.push({ id, tx });
+      mark(id, L("Sent", "보냄"), "busy");
+    } catch (e) {
+      mark(id, friendly(e), "error");
+    }
+  }
+  // 2. Receive each one on Arc as Circle confirms it.
+  let received = 0;
+  for (const { id, tx } of sent) {
+    mark(id, L("Waiting for Circle", "Circle 확인 대기"), "busy");
+    try {
+      await receiveBridge(tx, status);
+      received++;
+      mark(id, L("Received", "받음"), "ok");
+    } catch (e) {
+      mark(id, friendly(e), "error");
+    }
+  }
+  await refreshAccount();
+  await render();
+  const el = document.getElementById("bridgeStatus");
+  if (el) el.textContent = "";
+  if (received === ids.length) {
+    bridge.rows = await cctp.balances(bridge.owner).catch(() => bridge.rows);
+    return L(
+      `USDC arrived from ${received} network${received > 1 ? "s" : ""}.`,
+      `${received}개 네트워크에서 USDC를 받았습니다.`,
+    );
+  }
+  throw Error(
     L(
-      "Approve USDC in your browser wallet…",
-      "브라우저 지갑에서 USDC 사용을 승인해 주세요…",
+      `${received} of ${ids.length} networks finished. Check the list for the rest.`,
+      `${ids.length}개 중 ${received}개 네트워크를 마쳤습니다. 나머지는 목록에서 확인해 주세요.`,
     ),
   );
-  await cctp.approveIfNeeded(src, s, amount);
-  status(
-    L(
-      "Confirm the transfer in your browser wallet…",
-      "브라우저 지갑에서 전송을 확인해 주세요…",
-    ),
-  );
-  const tx = await cctp.burn(src, s, amount, maxFee, recipient);
-  cctp.savePending([
-    ...cctp.loadPending(),
-    {
-      source: src.id,
-      tx,
-      amount: amount.toString(),
-      recipient,
-      at: Date.now(),
-    },
-  ]);
-  return finishBridge(tx, status);
 }
-async function finishBridge(tx: string, status: (t: string) => void) {
+/** Waits for Circle's attestation, then mints on Arc. */
+async function receiveBridge(tx: string, status: (t: string) => void) {
   const p = cctp.loadPending().find((x) => x.tx === tx);
   if (!p) throw Error("Transfer not found");
   const src = cctp.SOURCES.find((s) => s.id === p.source);
   status(
     L(
-      "Waiting for Circle to confirm the transfer…",
-      "Circle이 전송을 확인하기를 기다리는 중…",
+      `Waiting for Circle to confirm the ${src.name} transfer…`,
+      `Circle이 ${src.name} 전송을 확인하기를 기다리는 중…`,
     ),
   );
   const until = Date.now() + 30 * 60_000;
@@ -1400,9 +1489,17 @@ async function finishBridge(tx: string, status: (t: string) => void) {
     await new Promise((r) => setTimeout(r, 3000));
   }
   await needGas();
-  status(L("Receiving on Arc…", "Arc에서 받는 중…"));
+  status(
+    L(
+      `Receiving ${src.name} USDC on Arc…`,
+      `Arc에서 ${src.name} USDC를 받는 중…`,
+    ),
+  );
   await cctp.mint(signer(), m.message, m.attestation);
   cctp.dropPending(tx);
+}
+async function finishBridge(tx: string, status: (t: string) => void) {
+  await receiveBridge(tx, status);
   await refreshAccount();
   await render();
   closeSheet();
@@ -1913,9 +2010,10 @@ const appActions: Record<
       `<p class="sub">${L("This is the address of your smart account. Give it to whoever is sending you USDC on Arc Testnet.", "내 스마트 계정의 주소입니다. Arc 테스트넷에서 USDC를 보내 줄 사람에게 알려 주세요.")}</p>
       <div class="address-box big"><span class="mono">${state.info.addr}</span><button class="icon copy" data-copy="${state.info.addr}" aria-label="${L("Copy", "복사")}">${icon("copy")}${icon("check", "done")}</button></div>
       <p class="note">${icon("coin")}${L("Only send USDC on Arc Testnet to this address. To bring USDC from another network, use the button below.", "이 주소로는 Arc 테스트넷의 USDC만 보내세요. 다른 네트워크의 USDC는 아래 버튼으로 가져올 수 있습니다.")}</p>
-      <button class="block" data-action="bridgeSheet">${L("Bring USDC from another network", "다른 네트워크에서 USDC 가져오기")}</button>`,
+      <button class="block" data-action="bridgeSheet">${L("Bring USDC from other networks", "다른 네트워크에서 USDC 가져오기")}</button>`,
     ),
   bridgeSheet: async () => bridgeSheet(),
+  bridgeConnect: async () => bridgeConnect(),
   bridge: async () => {
     try {
       return await bridgeRun();

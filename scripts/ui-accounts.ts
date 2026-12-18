@@ -109,11 +109,26 @@ try {
     await shot("receive");
     // The CCTP sheet opens from here; without a browser wallet it says so.
     await page.locator('[data-action="bridgeSheet"]').click();
-    await page.locator("#bridgeAmount").fill("1");
-    await shot("bridge");
-    await page.locator("#sheetBody form button.primary").click();
+    await page.locator('[data-action="bridgeConnect"]').click();
     await page.waitForSelector("[data-kind=error]", { timeout: 10000 });
     await shot("bridge-no-wallet");
+    // With one, it lists the USDC held on every source network.
+    await page.evaluate(`window.ethereum = {
+      request: async ({ method }) =>
+        method === "eth_requestAccounts"
+          ? ["0x000000000000000000000000000000000000dEaD"]
+          : null,
+    }`);
+    await page.locator('[data-action="bridgeConnect"]').click();
+    await page.waitForFunction(
+      () => document.querySelectorAll("#bridgeFrom label small").length === 5,
+      undefined,
+      { timeout: 30000 },
+    );
+    await page.waitForTimeout(400);
+    await shot("bridge");
+    console.log("Bridge balances listed");
+    await page.evaluate("delete window.ethereum");
     await page.keyboard.press("Escape");
     await page.waitForSelector("#sheet", { state: "hidden" });
     return address;

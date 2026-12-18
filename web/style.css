@@ -2893,13 +2893,30 @@ button[data-loading]::after,
   border-radius: var(--control);
   background: var(--recess);
 }
-#bridgeFrom {
-  grid-template-columns: 1fr 1fr;
+#bridgeFrom label {
+  flex-wrap: wrap;
 }
-@media (max-width: 420px) {
-  #bridgeFrom {
-    grid-template-columns: 1fr;
-  }
+#bridgeFrom label:has(input:disabled) {
+  cursor: default;
+}
+#bridgeFrom label:has(input:disabled:not(:checked)) span {
+  color: var(--muted);
+}
+#bridgeFrom em {
+  flex-basis: 100%;
+  padding-left: 26px;
+  color: var(--muted);
+  font-size: 12px;
+  font-style: normal;
+}
+#bridgeFrom em:empty {
+  display: none;
+}
+#bridgeFrom em[data-kind="ok"] {
+  color: var(--ok, var(--accent));
+}
+#bridgeFrom em[data-kind="error"] {
+  color: var(--danger, #e8735a);
 }
 
 /* Vault: custom waiting period, trusted addresses, recovery wallet page */
